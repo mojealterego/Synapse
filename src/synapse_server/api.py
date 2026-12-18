@@ -380,7 +380,7 @@ def create_app(settings: Settings | None = None, repository: Any | None = None, 
         client_ip = request.client.host if request.client else "unknown"
         if not await check_limit(f"join:{client_ip}", room=True):
             raise RateLimited("Too many room join attempts; retry later")
-        if not room_code.isalnum() or len(room_code) != 8:
+        if not re.fullmatch(r"[A-HJ-NP-Z2-9]{8}", room_code.upper()):
             raise SynapseError("Invalid room code")
         result = service.join_session(room_code.upper(), body.display_name)
         logger.info("player_joined session_id=%s player_id=%s", result["session_id"], result["state"]["players"][-1]["id"])

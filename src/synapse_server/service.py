@@ -210,9 +210,11 @@ class SynapseService:
                 if player["id"] != active_player_id and player["role"] != "HOST":
                     raise Forbidden("It is not your turn to advance the world")
                 state, _ = run_cycle(state)
-                actor_stats = next(item for item in state["players"] if item["id"] == active_player_id)["stats"]
-                actor_stats["cycles_advanced"] += 1
-                actor_stats["score"] += 3
+                # A host may moderate/advance a stalled turn, but cannot farm points for another player.
+                if player["id"] == active_player_id:
+                    actor_stats = next(item for item in state["players"] if item["id"] == player["id"])["stats"]
+                    actor_stats["cycles_advanced"] += 1
+                    actor_stats["score"] += 3
                 self._update_private_missions(state)
                 if state["game_status"] in {"WON", "LOST"}:
                     self._finalize_results(state)

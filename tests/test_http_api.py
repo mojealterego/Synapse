@@ -176,3 +176,14 @@ def test_join_is_rejected_after_session_is_finished(client, host_session):
         json={"display_name": "LatePlayer"},
     )
     assert joined.status_code == 410
+
+
+def test_display_name_rejects_control_and_bidi_override_characters(client):
+    for name in ("Guest\\nInjected", "Guest\\u202eHost", "Guest\\u2066Admin"):
+        response = client.post("/v1/sessions", json={"display_name": name})
+        assert response.status_code == 422
+
+
+def test_room_code_rejects_ambiguous_alphabet_characters(client):
+    response = client.post("/v1/sessions/ABCD0EFG/join", json={"display_name": "Guest"})
+    assert response.status_code == 400

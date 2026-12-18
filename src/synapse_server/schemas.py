@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+import unicodedata
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -42,14 +43,35 @@ class CommandType(StrEnum):
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    @staticmethod
+    def validate_display_name(value: str) -> str:
+        normalized = unicodedata.normalize("NFC", value).strip()
+        if not normalized or len(normalized) > 32:
+            raise ValueError("display_name must contain 1-32 characters")
+        for character in normalized:
+            codepoint = ord(character)
+            if codepoint < 0x20 or 0x7F <= codepoint <= 0x9F or 0x202A <= codepoint <= 0x202E or 0x2066 <= codepoint <= 0x2069:
+                raise ValueError("display_name contains a forbidden control or bidirectional formatting character")
+        return normalized
+
 
 class CreateSessionRequest(StrictModel):
     display_name: str = Field(min_length=1, max_length=32)
     scenario_id: ScenarioId = ScenarioId.HARMONY
 
+    @field_validator("display_name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return cls.validate_display_name(value)
+
 
 class JoinSessionRequest(StrictModel):
     display_name: str = Field(min_length=1, max_length=32)
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return cls.validate_display_name(value)
 
 
 class RefreshSessionRequest(StrictModel):
