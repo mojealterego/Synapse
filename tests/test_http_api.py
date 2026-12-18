@@ -112,3 +112,47 @@ def test_request_validation_errors_do_not_echo_secret_input(client):
     assert error["correlation_id"]
     assert "must-not-be-echoed" not in response.text
     assert "details" in error
+
+
+def test_player_leave_removes_seat_private_state_and_invalidates_tokens(client, host_session):
+    joined = client.post(
+        f"/v1/sessions/{host_session['room_code']}/join",
+        json={"display_name": "Guest"},
+    ).json()
+    leave = client.post(
+        f"/v1/sessions/{joined['session_id']}/leave",
+        headers=auth(joined["token"]),
+    )
+    assert leave.status_code == 204
+
+    host_state = client.get(
+        f"/v1/sessions/{host_session['session_id']}/state",
+        headers=auth(host_session["token"]),
+    )
+    assert host_state.status_code == 200
+    assert [player["id"] for player in host_state.json()["state"]["players"]] == [host_session["player_id"]]
+    assert "private_fragments" not in host_state.json()["state"]
+
+    revoked_access = client.get(
+        f"/v1/sessions/{joined['session_id']}/state",
+        headers=auth(joined["token"]),
+    )
+    assert revoked_access.status_code == 401
+
+
+def test_host_cannot_leave_room_with_other_players(client, host_session):
+    client.post(
+        f"/v1/sessions/{host_session['room_code']}/join",
+        json={"display_name": "Guest"},
+    )
+    leave = client.post(
+        f"/v1/sessions/{host_session['session_id']}/leave",
+        headers=auth(host_session["token"]),
+    )
+    assert leave.status_code == 403
+    current = client.get(
+        f"/v1/sessions/{host_session['session_id']}/state",
+        headers=auth(host_session["token"]),
+    )
+    assert current.status_code == 200
+    assert len(current.json()["state"]["players"]) == 2

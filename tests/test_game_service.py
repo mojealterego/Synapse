@@ -308,3 +308,40 @@ def test_new_player_stats_are_initialized_and_reset_starts_fresh_match(service):
     assert duplicate is False
     assert result["state"]["results"] is None
     assert all(p["stats"] == {"score": 0, "rules_created": 0, "cycles_advanced": 0} for p in result["state"]["players"])
+
+
+def test_leave_session_removes_player_private_data_and_adjusts_turn(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    stored = service.repository.get_session_by_id(host["session_id"])
+    stored["state"]["selected_player"] = 1
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(stored["state"]), host["session_id"]),
+        )
+
+    result = service.leave_session(host["session_id"], guest["player_id"])
+
+    assert result["version"] == guest["version"] + 1
+    assert [player["id"] for player in result["state"]["players"]] == [host["player_id"]]
+    assert "private_fragments" not in result["state"]
+    assert result["state"]["selected_player"] == 0
+    assert result["state"]["events"][0]["title"] == "Gracz opuścił pokój"
+    with pytest.raises(Unauthorized):
+        service.authenticate(host["session_id"], guest["player_id"], guest["token"])
+    with pytest.raises(Unauthorized):
+        service.refresh_session(host["session_id"], guest["refresh_token"])
+
+
+def test_host_cannot_leave_while_other_players_remain(service):
+    host = service.create_session("Host", "HARMONY")
+    service.join_session(host["room_code"], "Guest")
+    from synapse_server.errors import Forbidden
+    with pytest.raises(Forbidden):
+        service.leave_session(host["session_id"], host["player_id"])
+    current = service.repository.get_session_by_id(host["session_id"])
+    assert [player["id"] for player in current["state"]["players"]] == [
+        host["player_id"],
+        current["state"]["players"][1]["id"],
+    ]

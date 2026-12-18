@@ -10,7 +10,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.pool import StaticPool
 
-from .errors import Conflict, Gone, NotFound, Unauthorized
+from .errors import Conflict, Forbidden, Gone, NotFound, Unauthorized
 
 
 class SQLAlchemyRepository:
