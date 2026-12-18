@@ -75,7 +75,7 @@ def validate(env: dict[str, str], root: Path = ROOT) -> list[str]:
         errors.append(".dockerignore is required")
     else:
         ignored = {line.strip() for line in dockerignore.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")}
-        required = {".env", ".env.*", "data/", "backups/", "migration/", "*.sqlite3", "*.sqlite3-wal", "*.sqlite3-shm", "*.db", "*.dump"}
+        required = {".env", ".env.*", "data/", "backups/", "migration/", "apps/", "*.sqlite3", "*.sqlite3-wal", "*.sqlite3-shm", "*.db", "*.dump"}
         for pattern in sorted(required - ignored):
             errors.append(f".dockerignore must exclude: {pattern}")
     caddy = root / "deploy" / "Caddyfile"

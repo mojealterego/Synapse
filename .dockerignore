@@ -28,3 +28,5 @@ coverage/
 .mypy_cache/
 .ruff_cache/
 htmlcov/
+
+apps/
