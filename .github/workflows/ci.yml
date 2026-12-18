@@ -47,20 +47,24 @@ jobs:
           fi
 
   client:
-    name: TypeScript client
+    name: TypeScript and web client
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-      - name: Install locked client dependencies
+      - name: Install TypeScript dependencies
         run: npm install --no-audit --no-fund
         working-directory: client
-      - name: Typecheck and test client
+      - name: Typecheck and test TypeScript client
         run: |
           npm run typecheck
           npm test
-          node --test apps/web/tests/*.test.mjs
         working-directory: client
+      - name: Validate browser application syntax and unit tests
+        run: |
+          node --check --input-type=module < apps/web/app.js
+          node --check apps/web/sw.js
+          node --test apps/web/tests/*.test.mjs

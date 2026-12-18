@@ -18,7 +18,6 @@ services:
     expose: ["8000"]
     volumes:
       - synapse_data:/var/lib/synapse
-      - ./backups:/var/backups/synapse:ro
     networks:
       synapse_private:
         ipv4_address: 172.30.0.3
@@ -62,7 +61,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN to the public API hostname}
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the public application hostname}
     depends_on:
       synapse-api:
         condition: service_healthy
@@ -72,6 +71,7 @@ services:
       - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./apps/web:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:

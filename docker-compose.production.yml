@@ -121,7 +121,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      DOMAIN: ${DOMAIN:?Set public API domain}
+      DOMAIN: ${DOMAIN:?Set public application domain}
     depends_on:
       synapse-api:
         condition: service_healthy
@@ -131,6 +131,7 @@ services:
       - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./apps/web:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:

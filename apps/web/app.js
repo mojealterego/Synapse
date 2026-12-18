@@ -76,7 +76,7 @@ const state = {
 
 function loadApiBase() {
   try {
-    return localStorage.getItem("synapse.apiBase") || "http://localhost:8000";
+    return localStorage.getItem("synapse.apiBase") || (window.location.protocol === "https:" ? window.location.origin : "http://localhost:8000");
   } catch {
     return "http://localhost:8000";
   }
@@ -513,7 +513,7 @@ function renderGame() {
             <div class="players-list">${renderPlayers(players)}</div>
           </section>
           <section class="panel system-panel">
-            <div class="system-line"><span>WERSJA STANU</span><b>v${state.snapshot?.version ?? state.snapshot?.version ?? ""}${state.snapshot?.version ? state.snapshot.version : state.snapshot?.version || state.snapshot?.version || state.snapshot?.version || ""}</b></div>
+            <div class="system-line"><span>WERSJA STANU</span><b>v${state.snapshot.version}</b></div>
             <div class="system-line"><span>KOLEJKA OFFLINE</span><b>${pending} KOMEND</b></div>
             <div class="system-line"><span>AKTUALNA TURA</span><b>${escapeHtml(currentTurn?.display_name || "—")}</b></div>
             ${pending ? '<button class="text-button sync-button" data-action="flush-queue">Synchronizuj kolejkę ↗</button>' : ""}
@@ -629,7 +629,7 @@ function openRuleDialog() {
     .join("");
   ruleForm.elements.trigger.value = operator === "MEMORY" ? "NODE_CHANGED" : "ALWAYS";
   ruleForm.elements.cooldown.value = operator === "TIME" ? "1" : "0";
-  root.querySelector("#operator-rule-hint").textContent =
+  document.querySelector("#operator-rule-hint").textContent =
     `Operator ${definition.title}: ${definition.description} Serwer ponownie zweryfikuje ograniczenia.`;
   dialog.showModal();
   ruleForm.elements.name.focus();
