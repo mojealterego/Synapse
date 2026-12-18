@@ -324,7 +324,9 @@ function isMyTurn() {
 }
 
 function queueKey() {
-  return `synapse.queue.v1:${state.credentials?.sessionId || "none"}`;
+  const sessionId = state.credentials?.sessionId || "none";
+  const playerId = state.credentials?.playerId || "anonymous";
+  return `synapse.queue.v1:${sessionId}:${playerId}`;
 }
 
 function readQueue() {
