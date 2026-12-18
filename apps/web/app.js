@@ -389,6 +389,7 @@ function renderPlayers(players) {
         <span class="player-avatar">${escapeHtml(player.display_name.slice(0, 1).toUpperCase())}</span>
         <span class="player-name">${escapeHtml(player.display_name)}${isMe ? "<small>TY</small>" : ""}</span>
         <span class="player-role">${player.role === "HOST" ? "HOST" : turn ? "TURA" : "OPERATOR"}</span>
+        <span class="player-score" title="Punkty wkładu">${Number(player.stats?.score || 0)} pkt</span>
         ${turn ? '<span class="turn-dot" aria-label="Aktywna tura"></span>' : ""}
         ${canTransfer ? `<button class="mini-action" data-action="transfer-host" data-player-id="${escapeHtml(player.id)}" title="Przekaż hosta">↗</button>` : ""}
       </div>`;
@@ -415,6 +416,29 @@ function renderRules(rules) {
   }).join("");
 }
 
+function renderResults(results) {
+  if (!Array.isArray(results) || results.length === 0) return "";
+  return `
+    <section class="panel results-panel">
+      <div class="panel-header">
+        <div><span class="eyebrow">ROZLICZENIE SCENARIUSZA</span><h2>Wyniki meczu <span class="node-count">${results.length} GRACZY</span></h2></div>
+        <span class="panel-tag">FINAL SCORE</span>
+      </div>
+      <div class="results-list">
+        ${results.map((result) => `
+          <article class="result-row">
+            <span class="result-rank">${result.rank === 1 ? "Ⅰ" : result.rank === 2 ? "Ⅱ" : result.rank === 3 ? "Ⅲ" : result.rank}</span>
+            <div class="result-player">
+              <strong>${escapeHtml(result.display_name)}</strong>
+              <small>${result.rules_created} praw · ${result.cycles_advanced} cykli · premia misji ${result.mission_bonus}</small>
+            </div>
+            <strong class="result-score">${result.score}<small> pkt</small></strong>
+          </article>`).join("")}
+      </div>
+      <p class="results-footnote">Premia za prywatną misję jest ujawniana dopiero po zakończeniu scenariusza. Treść misji pozostaje prywatna.</p>
+    </section>`;
+}
+
 function renderEvents(events) {
   if (!events.length) return '<div class="quiet-empty">Historia pojawi się po uruchomieniu cyklu.</div>';
   return events.slice(0, 8).map((event) => `
@@ -433,6 +457,7 @@ function renderGame() {
   const nodes = game.nodes || [];
   const rules = game.rules || [];
   const players = game.players || [];
+  const results = game.results || [];
   const scenario = SCENARIOS[game.scenario_id] || SCENARIOS.HARMONY;
   const average = nodes.length ? nodes.reduce((sum, node) => sum + formatEnergy(node.energy), 0) / nodes.length : 0;
   const activeRules = rules.filter((rule) => rule.active).length;
@@ -483,6 +508,7 @@ function renderGame() {
             <div class="panel-header"><div><span class="eyebrow">PROGRAMOWANIE ŚWIATA</span><h2>Ustanowione prawa <span class="node-count">${String(rules.length).padStart(2, "0")}</span></h2></div><button class="button button-small button-outline" data-action="open-rule" ${ended || rules.length >= 24 ? "disabled" : ""}>＋ Nowe prawo</button></div>
             <div class="rules-list">${renderRules(rules)}</div>
           </section>
+          ${results.length ? renderResults(results) : ""}
           <section class="panel history-panel">
             <div class="panel-header"><div><span class="eyebrow">DZIENNIK SYSTEMU</span><h2>Ostatnie zdarzenia</h2></div><span class="panel-tag">LIVE FEED</span></div>
             <div class="event-list">${renderEvents(game.events || [])}</div>
