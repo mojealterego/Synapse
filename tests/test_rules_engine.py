@@ -219,3 +219,18 @@ def test_rules_targeting_different_nodes_do_not_suppress_each_other():
     assert metadata["suppressed"] == 0
     assert after[1] == before[1] + 5
     assert after[5] == before[5] + 8
+
+
+def test_transfer_with_explicit_target_avoids_automatic_source_collision():
+    state = create_initial_state("HARMONY", host())
+    before = {node["id"]: node["energy"] for node in state["nodes"]}
+    state["rules"] = [
+        rule(1, effect="TRANSFER_NEXT", magnitude=6, target_node_id=3)
+    ]
+
+    updated, metadata = run_cycle(state)
+
+    after = {node["id"]: node["energy"] for node in updated["nodes"]}
+    assert metadata["fired"] == 1
+    assert after[3] == before[3] + 6
+    assert after[4] == before[4] - 6
