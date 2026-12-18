@@ -421,3 +421,52 @@ a { color: inherit; text-decoration: none; }
   .rematch-controls { align-items: stretch; }
   .rematch-controls .button { width: 100%; }
 }
+
+/* SYNAPSE motion language: energy moves through the network, never over the information. */
+.network-link {
+  stroke-dasharray: 3 12;
+  animation: synapse-energy-flow 5.5s linear infinite;
+  opacity: .8;
+}
+.network-link-faint {
+  animation-duration: 8s;
+  opacity: .45;
+}
+.node-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.network-node:not(.node-selected) .node-halo {
+  animation: synapse-node-breathe 3.8s ease-in-out infinite;
+}
+.network-node:nth-of-type(2n) .node-halo {
+  animation-delay: -1.9s;
+}
+.node-selected .node-halo {
+  animation: synapse-selected-pulse 1.8s ease-in-out infinite;
+}
+.node-core {
+  filter: drop-shadow(0 0 7px rgba(97, 217, 255, .16));
+  transition: filter .25s ease, stroke-width .25s ease;
+}
+.node-low .node-core { filter: drop-shadow(0 0 8px rgba(255, 179, 107, .22)); }
+.node-high .node-core { filter: drop-shadow(0 0 8px rgba(255, 109, 121, .24)); }
+.node-selected .node-core { stroke-width: 2; filter: drop-shadow(0 0 12px rgba(184, 255, 106, .36)); }
+@keyframes synapse-energy-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -60; }
+}
+@keyframes synapse-node-breathe {
+  0%, 100% { opacity: .18; transform: scale(.94); }
+  50% { opacity: .72; transform: scale(1.05); }
+}
+@keyframes synapse-selected-pulse {
+  0%, 100% { opacity: .5; transform: scale(.98); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .network-link,
+  .network-node .node-halo {
+    animation: none !important;
+  }
+}
