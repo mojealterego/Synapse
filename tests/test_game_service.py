@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import pytest
+from concurrent.futures import ThreadPoolExecutor
 
 from synapse_server.errors import Conflict, Forbidden, Gone, Unauthorized, ValidationFailure
 from synapse_server.service import OPERATOR_EFFECTS
@@ -485,3 +486,58 @@ def test_rematch_resets_all_player_score_and_lifetime_law_budget(service):
         player["stats"] == {"score": 0, "rules_created": 0, "cycles_advanced": 0, "missions_completed": 0}
         for player in result["state"]["players"]
     )
+
+
+def test_concurrent_retry_of_same_command_mutates_exactly_once(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    payload = allowed_rule_payload(host, name="Concurrent law")
+
+    def send_retry(_):
+        return service.command(
+            session_id=host["session_id"],
+            player=player,
+            command_id="parallel-same-command-0001",
+            expected_version=host["version"],
+            command_type="ADD_RULE",
+            payload=payload,
+        )
+
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        results = list(executor.map(send_retry, range(12)))
+
+    duplicate_flags = [duplicate for _, duplicate in results]
+    persisted = service.repository.get_session_by_id(host["session_id"])
+    assert duplicate_flags.count(False) == 1
+    assert duplicate_flags.count(True) == 11
+    assert persisted["version"] == host["version"] + 1
+    assert len(persisted["state"]["rules"]) == 1
+    assert persisted["state"]["total_rules_created"] == 1
+
+
+def test_concurrent_different_commands_with_same_version_accept_only_one(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+
+    def send_distinct(index):
+        try:
+            service.command(
+                session_id=host["session_id"],
+                player=player,
+                command_id=f"parallel-distinct-command-{index:02d}",
+                expected_version=host["version"],
+                command_type="ADD_NODE",
+                payload={},
+            )
+            return "accepted"
+        except Conflict:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        outcomes = list(executor.map(send_distinct, range(12)))
+
+    persisted = service.repository.get_session_by_id(host["session_id"])
+    assert outcomes.count("accepted") == 1
+    assert outcomes.count("conflict") == 11
+    assert persisted["version"] == host["version"] + 1
+    assert len(persisted["state"]["nodes"]) == 6
