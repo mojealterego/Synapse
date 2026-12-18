@@ -213,6 +213,8 @@ function armGameBackGuard() {
 async function handleGameBackNavigation() {
   if (!state.credentials) return;
   window.history.pushState({ synapseGameGuard: true }, "", window.location.href);
+  const tutorialDialog = document.querySelector("#tutorial-dialog");
+  if (tutorialDialog?.open) { tutorialDialog.close(); return; }
   if (dialog?.open) { dialog.close(); return; }
   await leaveSession();
 }
@@ -418,6 +420,7 @@ function lobbyMarkup(message = "") {
 }
 
 function renderLobby(message = "") {
+  state.backGuardActive = false;
   closeSocket();
   state.credentials = null;
   state.snapshot = null;
