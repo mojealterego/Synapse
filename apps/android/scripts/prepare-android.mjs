@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +10,7 @@ const webRoot = resolve(projectRoot, "../web");
 const webConfig = resolve(webRoot, "native-config.js");
 const nativeTemplate = resolve(projectRoot, "native/android/app/src/main/java/com/synapse/game");
 const nativeTarget = resolve(androidProject, "app/src/main/java/com/synapse/game");
+const manifestPath = resolve(androidProject, "app/src/main/AndroidManifest.xml");
 const capacitorCore = resolve(projectRoot, "node_modules/@capacitor/core/dist/esm");
 const webVendor = resolve(webRoot, "vendor/capacitor-core");
 
@@ -46,6 +47,27 @@ try {
 
   await mkdir(nativeTarget, { recursive: true });
   await cp(nativeTemplate, nativeTarget, { recursive: true, force: true });
+
+  // Disable Android auto-backup for the Keystore-encrypted session blob and deny cleartext traffic.
+  let manifest = await readFile(manifestPath, "utf8");
+  let applicationFound = false;
+  manifest = manifest.replace(/<application\\b([^>]*)>/s, (_match, rawAttributes) => {
+    applicationFound = true;
+    let attributes = rawAttributes;
+    if (/\\bandroid:allowBackup\\s*=/.test(attributes)) {
+      attributes = attributes.replace(/\\bandroid:allowBackup\\s*=\\s*"[^"]*"/, 'android:allowBackup="false"');
+    } else {
+      attributes += ' android:allowBackup="false"';
+    }
+    if (/\\bandroid:usesCleartextTraffic\\s*=/.test(attributes)) {
+      attributes = attributes.replace(/\\bandroid:usesCleartextTraffic\\s*=\\s*"[^"]*"/, 'android:usesCleartextTraffic="false"');
+    } else {
+      attributes += ' android:usesCleartextTraffic="false"';
+    }
+    return `<application${attributes}>`;
+  });
+  if (!applicationFound) throw new Error("Generated AndroidManifest.xml has no application element.");
+  await writeFile(manifestPath, manifest, "utf8");
 
   // Copy only the Capacitor Core ESM runtime for the native WebView build.
   // The generated vendor directory is removed from the tracked web source after sync.
