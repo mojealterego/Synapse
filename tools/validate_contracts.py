@@ -21,7 +21,7 @@ EXPECTED = {
         "enum_values": {"STATE", "PONG", "ERROR", "SNAPSHOT"},
     },
     "error.schema.json": {
-        "required": {"code", "message", "retryable", "correlation_id"},
+        "required": {"error"},
         "enum_property": None,
         "enum_values": set(),
     },
@@ -69,7 +69,19 @@ def validate() -> list[str]:
             actual_enum = set(properties[enum_property].get("enum", []))
             if actual_enum != rules["enum_values"]:
                 errors.append(f"{filename}: {enum_property} enum mismatch")
-        if filename == "command-envelope.schema.json":
+        if filename == "error.schema.json":
+            error_schema = properties.get("error", {})
+            error_required = {"code", "message", "retryable", "correlation_id"}
+            if error_schema.get("type") != "object" or error_schema.get("additionalProperties") is not False:
+                errors.append("error.schema.json: error must be a closed object")
+            if not error_required.issubset(set(error_schema.get("required", []))):
+                errors.append("error.schema.json: missing required error metadata")
+            error_properties = error_schema.get("properties", {})
+            if error_properties.get("retryable", {}).get("type") != "boolean":
+                errors.append("error.schema.json: retryable must be boolean")
+            if error_properties.get("correlation_id", {}).get("maxLength") != 80:
+                errors.append("error.schema.json: correlation_id must be capped at 80 characters")
+        elif filename == "command-envelope.schema.json":
             command_id = properties.get("command_id", {})
             if command_id.get("pattern") != "^[A-Za-z0-9._:-]+$" or command_id.get("minLength") != 8 or command_id.get("maxLength") != 80:
                 errors.append("command-envelope.schema.json: command_id must match API contract (8-80 safe characters)")

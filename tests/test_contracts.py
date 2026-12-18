@@ -40,8 +40,10 @@ class ContractValidationTests(unittest.TestCase):
 
     def test_error_contract_is_safe_and_machine_readable(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "error.schema.json")
-        self.assertIn("retryable", schema["required"])
-        self.assertIn("correlation_id", schema["required"])
+        error = schema["properties"]["error"]
+        self.assertIn("retryable", error["required"])
+        self.assertIn("correlation_id", error["required"])
+        self.assertIs(error["additionalProperties"], False)
 
 
 if __name__ == "__main__":
