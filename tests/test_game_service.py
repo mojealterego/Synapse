@@ -418,18 +418,29 @@ def test_host_forced_cycle_does_not_award_points_to_the_active_player(service):
     host = service.create_session("Host", "HARMONY")
     guest = service.join_session(host["room_code"], "Guest")
     host_player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    first, _ = service.command(
+        session_id=host["session_id"],
+        player=host_player,
+        command_id="host-normal-cycle-0001",
+        expected_version=guest["version"],
+        command_type="RUN_CYCLE",
+        payload={},
+    )
+    assert first["state"]["selected_player"] == 1
+
+    current = service.repository.get_session_by_id(host["session_id"])
     result, duplicate = service.command(
         session_id=host["session_id"],
         player=host_player,
         command_id="host-forced-cycle-0001",
-        expected_version=guest["version"],
+        expected_version=current["version"],
         command_type="RUN_CYCLE",
         payload={},
     )
     assert duplicate is False
     host_stats = next(player["stats"] for player in result["state"]["players"] if player["id"] == host["player_id"])
     guest_stats = next(player["stats"] for player in result["state"]["players"] if player["id"] == guest["player_id"])
-    assert host_stats["cycles_advanced"] == 0
+    assert host_stats["cycles_advanced"] == 1
     assert guest_stats["cycles_advanced"] == 0
-    assert host_stats["score"] == 0
+    assert host_stats["score"] == 3
     assert guest_stats["score"] == 0
