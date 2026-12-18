@@ -270,3 +270,25 @@ def test_session_retention_rejects_unsafe_retention_period(tmp_path):
         prune_expired_sessions(repository, retention_days=1, now_epoch=2_000_000_000)
     with pytest.raises(ValueError):
         prune_expired_sessions(repository, retention_days=900, now_epoch=2_000_000_000)
+
+
+def test_production_preflight_rejects_too_short_session_retention(tmp_path):
+    import shutil
+
+    root = Path(__file__).resolve().parents[1]
+    for path in ("docker-compose.production.yml", "Dockerfile", ".dockerignore", "deploy/Caddyfile", "apps/web/index.html", "apps/web/app.js"):
+        destination = tmp_path / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / path, destination)
+    env = {
+        "APP_ENV": "production",
+        "JWT_SECRET": "j" * 64,
+        "POSTGRES_PASSWORD": "p" * 48,
+        "REDIS_PASSWORD": "r" * 48,
+        "DOMAIN": "game.synapse-test.invalid",
+        "CORS_ORIGINS": "https://game.synapse-test.invalid,https://localhost",
+        "SESSION_RETENTION_DAYS": "1",
+        "PRUNE_INTERVAL_SECONDS": "3600",
+    }
+    errors = validate(env, root=tmp_path)
+    assert any("SESSION_RETENTION_DAYS" in error for error in errors)

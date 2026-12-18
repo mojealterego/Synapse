@@ -17,6 +17,18 @@ def validate(env: dict[str, str], root: Path = ROOT) -> list[str]:
     errors: list[str] = []
     if env.get("APP_ENV", "").lower() != "production":
         errors.append("APP_ENV must be production")
+    try:
+        retention_days = int(env.get("SESSION_RETENTION_DAYS", "30"))
+        if not 7 <= retention_days <= 365:
+            errors.append("SESSION_RETENTION_DAYS must be between 7 and 365")
+    except (TypeError, ValueError):
+        errors.append("SESSION_RETENTION_DAYS must be an integer")
+    try:
+        prune_interval = int(env.get("PRUNE_INTERVAL_SECONDS", "86400"))
+        if prune_interval < 3600:
+            errors.append("PRUNE_INTERVAL_SECONDS must be at least 3600")
+    except (TypeError, ValueError):
+        errors.append("PRUNE_INTERVAL_SECONDS must be an integer")
     for key, minimum in (("JWT_SECRET", 48), ("POSTGRES_PASSWORD", 32), ("REDIS_PASSWORD", 32)):
         value = env.get(key, "")
         if len(value.encode("utf-8")) < minimum or "replace" in value.lower():
