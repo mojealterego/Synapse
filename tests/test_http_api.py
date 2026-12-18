@@ -187,3 +187,92 @@ def test_display_name_rejects_control_and_bidi_override_characters(client):
 def test_room_code_rejects_ambiguous_alphabet_characters(client):
     response = client.post("/v1/sessions/ABCD0EFG/join", json={"display_name": "Guest"})
     assert response.status_code == 400
+
+
+def test_host_handoff_then_old_host_leave_keeps_room_operational(client):
+    host = client.post("/v1/sessions", json={"display_name": "Host"}).json()
+    guest = client.post(
+        f"/v1/sessions/{host['room_code']}/join",
+        json={"display_name": "NewHost"},
+    ).json()
+    transfer = client.post(
+        f"/v1/sessions/{host['session_id']}/commands",
+        headers=auth(host["token"]),
+        json={
+            "command_id": "http-host-transfer-0001",
+            "expected_version": guest["version"],
+            "type": "TRANSFER_HOST",
+            "payload": {"player_id": guest["player_id"]},
+        },
+    )
+    assert transfer.status_code == 200
+    assert transfer.json()["state"]["players"][1]["role"] == "HOST"
+
+    left = client.post(
+        f"/v1/sessions/{host['session_id']}/leave",
+        headers=auth(host["token"]),
+    )
+    assert left.status_code == 204
+
+    current = client.get(
+        f"/v1/sessions/{host['session_id']}/state",
+        headers=auth(guest["token"]),
+    )
+    assert current.status_code == 200
+    assert len(current.json()["state"]["players"]) == 1
+    assert current.json()["state"]["players"][0]["role"] == "HOST"
+    assert current.json()["state"]["players"][0]["id"] == guest["player_id"]
+
+    add_node = client.post(
+        f"/v1/sessions/{host['session_id']}/commands",
+        headers=auth(guest["token"]),
+        json={
+            "command_id": "http-new-host-add-node",
+            "expected_version": current.json()["version"],
+            "type": "ADD_NODE",
+            "payload": {},
+        },
+    )
+    assert add_node.status_code == 200
+    assert len(add_node.json()["state"]["nodes"]) == 6
+
+    revoked_old_host = client.get(
+        f"/v1/sessions/{host['session_id']}/state",
+        headers=auth(host["token"]),
+    )
+    assert revoked_old_host.status_code == 401
+
+
+def test_leaving_current_turn_player_repairs_turn_pointer(client):
+    host = client.post("/v1/sessions", json={"display_name": "Host"}).json()
+    guest = client.post(
+        f"/v1/sessions/{host['room_code']}/join",
+        json={"display_name": "Guest"},
+    ).json()
+
+    cycle = client.post(
+        f"/v1/sessions/{host['session_id']}/commands",
+        headers=auth(host["token"]),
+        json={
+            "command_id": "http-cycle-before-leave",
+            "expected_version": guest["version"],
+            "type": "RUN_CYCLE",
+            "payload": {},
+        },
+    )
+    assert cycle.status_code == 200
+    assert cycle.json()["state"]["selected_player"] == 1
+
+    left = client.post(
+        f"/v1/sessions/{host['session_id']}/leave",
+        headers=auth(guest["token"]),
+    )
+    assert left.status_code == 204
+
+    snapshot = client.get(
+        f"/v1/sessions/{host['session_id']}/state",
+        headers=auth(host["token"]),
+    )
+    assert snapshot.status_code == 200
+    assert len(snapshot.json()["state"]["players"]) == 1
+    assert snapshot.json()["state"]["selected_player"] == 0
