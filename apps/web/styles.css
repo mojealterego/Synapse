@@ -389,3 +389,35 @@ a { color: inherit; text-decoration: none; }
 .help-button { color: var(--lime); font-weight: 800; }
 .system-settings { padding: 8px 0 5px; border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .tutorial-progress span { transition: none; } }
+
+.rematch-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 17px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.rematch-controls label {
+  display: grid;
+  gap: 7px;
+  min-width: min(100%, 220px);
+  color: var(--muted);
+  font-size: .62rem;
+  letter-spacing: .08em;
+}
+.rematch-controls select {
+  min-height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+  background: #101927;
+  padding: 0 11px;
+}
+.rematch-waiting { color: var(--dim); font-size: .68rem; margin-top: 14px; }
+@media (max-width: 560px) {
+  .rematch-controls { align-items: stretch; }
+  .rematch-controls .button { width: 100%; }
+}

@@ -582,6 +582,18 @@ function renderResults(results) {
           </article>`).join("")}
       </div>
       <p class="results-footnote">Premia za prywatną misję jest ujawniana dopiero po zakończeniu scenariusza. Treść misji pozostaje prywatna.</p>
+      ${isHost() ? `
+        <div class="rematch-controls">
+          <label>Scenariusz rewanżu
+            <select data-rematch-scenario>
+              <option value="HARMONY" ${state.snapshot.state.scenario_id === "HARMONY" ? "selected" : ""}>HARMONY · Punkt równowagi</option>
+              <option value="SURGE" ${state.snapshot.state.scenario_id === "SURGE" ? "selected" : ""}>SURGE · Krytyczny rezonans</option>
+              <option value="SURVIVAL" ${state.snapshot.state.scenario_id === "SURVIVAL" ? "selected" : ""}>SURVIVAL · Granica przetrwania</option>
+            </select>
+          </label>
+          <button class="button button-primary" data-action="rematch">Rozegraj ponownie <span>↗</span></button>
+        </div>
+      ` : '<p class="rematch-waiting">Czekamy na hosta, aby rozpocząć rewanż.</p>'}
     </section>`;
 }
 
@@ -1398,6 +1410,9 @@ void registerNativeBackButton();
     await copyText(state.credentials.roomCode, "Kod pokoju skopiowany.");
   } else if (action === "copy-recovery") {
     await copyText(state.credentials.refreshToken, "Klucz odzyskiwania skopiowany. Przechowuj go w bezpiecznym miejscu.");
+  } else if (action === "rematch") {
+    const scenarioId = root.querySelector("[data-rematch-scenario]")?.value || state.snapshot?.state?.scenario_id || "HARMONY";
+    void executeCommand("RESET_SCENARIO", { scenario_id: scenarioId });
   } else if (action === "help") {
     openTutorial();
   } else if (action === "toggle-sound") {
