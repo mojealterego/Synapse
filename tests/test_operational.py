@@ -119,7 +119,14 @@ def test_production_preflight_accepts_valid_configuration_tree(tmp_path):
     import shutil
 
     root = Path(__file__).resolve().parents[1]
-    for path in ("docker-compose.production.yml", "Dockerfile", ".dockerignore", "deploy/Caddyfile"):
+    for path in (
+        "docker-compose.production.yml",
+        "Dockerfile",
+        ".dockerignore",
+        "deploy/Caddyfile",
+        "apps/web/index.html",
+        "apps/web/app.js",
+    ):
         destination = tmp_path / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / path, destination)

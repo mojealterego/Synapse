@@ -12,6 +12,18 @@ p50/p95/p99 API i zapisu komendy; propagacja eventu WebSocket; konflikty wersji;
 
 Etykiety metryk nie zawierają user_id, room_code ani session_id.
 
+## Publikacja PWA i API
+
+Produkcyjny Caddy obsługuje jeden publiczny origin wskazany przez `DOMAIN`. Serwuje statyczny frontend z `apps/web`, a ścieżki `/v1/*`, `/health*` i `/metrics` przekazuje do FastAPI. Dzięki temu przeglądarka używa tego samego originu dla PWA i API, bez dodatkowego hosta frontendowego.
+
+Wymagania:
+- Rekord DNS `A/AAAA` dla `DOMAIN` wskazuje serwer.
+- Porty TCP 80/443 oraz UDP 443 są dostępne dla Caddy.
+- `apps/web` jest zamontowane jako read-only `/srv/web`.
+- Caddy automatycznie uzyskuje TLS i dodaje CSP, HSTS, blokadę ramkowania oraz bezpieczne nagłówki.
+- `CORS_ORIGINS` zawiera dokładny origin gry `https://DOMAIN` i `https://localhost` dla aplikacji Capacitor. Nie używamy wildcard.
+- Klient Android może korzystać z tego samego API przez HTTPS; jego WebView ma origin `https://localhost`.
+
 ## Backup i recovery
 Harmonogram, retencja, szyfrowanie i właściciel kopii są jawne. Test restore jest obowiązkowy; sukces pg_dump nie dowodzi możliwości odtworzenia. Po restore sprawdzamy liczby sesji, graczy, receipts i integralność relacji. RPO/RTO zapisujemy po ćwiczeniu.
 

@@ -50,7 +50,7 @@ The world contains nodes with energy values from 0 to 100. Players author rules 
 | `client/` | typed transport and offline queue |
 | `magicpath/` | PARADA client component and integration adapter |
 
-The distributed architecture is prepared for PostgreSQL and Redis. Real database/Redis cluster tests remain release gates; SQLite/fake-Redis tests are not presented as cluster proof.
+The distributed architecture is prepared for PostgreSQL and Redis. Real database/Redis cluster tests remain release gates; SQLite/fake-Redis tests are not presented as cluster proof. Production Caddy serves the PWA from `apps/web` and proxies API routes on the same HTTPS origin.
 
 ## Local development
 
