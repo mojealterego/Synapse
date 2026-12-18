@@ -406,6 +406,17 @@ def create_app(settings: Settings | None = None, repository: Any | None = None, 
         await publish_disconnect(session_id, principal.player_id)
         return Response(status_code=204)
 
+    @app.post("/v1/sessions/{session_id}/leave", status_code=204)
+    async def leave_session(session_id: str, principal: Principal = Depends(get_principal)):
+        await rate_limit(principal)
+        if principal.session_id != session_id:
+            raise Forbidden("Token is bound to another session")
+        service.leave_session(session_id, principal.player_id)
+        await publish_disconnect(session_id, principal.player_id)
+        await publish_state(session_id)
+        logger.info("player_left session_id=%s player_id=%s", session_id, principal.player_id)
+        return Response(status_code=204)
+
     @app.get("/v1/sessions/{session_id}/state")
     async def get_state(session_id: str, principal: Principal = Depends(get_principal)):
         await rate_limit(principal)

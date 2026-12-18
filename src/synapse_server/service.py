@@ -122,6 +122,16 @@ class SynapseService:
     def logout(self, session_id: str, player_id: str) -> None:
         self.repository.revoke_player_tokens(session_id, player_id)
 
+    def leave_session(self, session_id: str, player_id: str) -> dict[str, Any]:
+        """Remove a player and their private projection in one repository transaction."""
+        result = self.repository.remove_player(session_id, player_id, int(time.time()))
+        return {
+            "session_id": result["id"],
+            "room_code": result["room_code"],
+            "version": result["version"],
+            "state": self.public_state(result["state"]),
+        }
+
     def authenticate(self, session_id: str, player_id: str, token: str) -> dict[str, str]:
         return self.repository.authenticate_player(session_id, player_id, digest_token(token))
 
