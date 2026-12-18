@@ -1,59 +1,91 @@
 # SYNAPSE
 
-**SYNAPSE is the real-time multiplayer game platform behind PARADA** — a mobile-first social deduction and party-game experience designed for fast onboarding, expressive presentation, low-friction sessions and resilient online play.
+**SYNAPSE is an authoritative multiplayer simulation game built around a living energy network.** Players create programmable rules, shape energy flows between connected nodes, resolve rule conflicts and pursue private operator missions. The PARADA mobile experience is the player-facing entry point.
 
-> Product direction: build a game people immediately understand, remember after one round, and want to bring to the next gathering. AAA quality here means reliable systems, outstanding game feel, distinctive art direction, accessible UX and measurable release quality — not inflated feature lists.
+The core loop is not a generic hidden-role party game. It is a social systems-puzzle: a shared world, asymmetric capabilities, public consequences and private objectives.
 
-## Product pillars
+## The game
 
-- **Instant play:** create a room, share a short code, join and start without account friction.
-- **Social tension:** asymmetric roles, private objectives, public actions, readable consequences and fair rules.
-- **Responsive multiplayer:** authoritative server state, versioned commands, WebSocket updates and conflict-safe retries.
-- **Resilient sessions:** reconnect, recovery, offline command queue and explicit synchronization states.
-- **Premium presentation:** a coherent visual language, animation and sound direction, localization and accessibility.
-- **Trust by design:** server-side authorization, private player projections, redacted logs, rate limits and data minimization.
+The world contains nodes with energy values from 0 to 100. Players author rules with triggers, effects, priority and cooldown. At each cycle the server evaluates eligible rules, resolves conflicts deterministically, applies effects and checks the active scenario.
 
-## Repository map
+### Scenarios
 
-The repository is being established as a modular product monorepo:
+| Scenario | Victory condition | Cycle limit |
+|---|---|---:|
+| HARMONY — Punkt równowagi | average energy 45–60 and max-min spread no greater than 24 | 10 |
+| SURGE — Krytyczny rezonans | average energy at least 70 and at least three nodes at 65+ | 12 |
+| SURVIVAL — Granica przetrwania | after at least eight cycles every node remains in 25–80 | 10 |
 
-| Area | Responsibility |
+### Mechanics
+
+- **Triggers:** `ALWAYS`, `ENERGY_ABOVE`, `ENERGY_BELOW`, `NODE_CHANGED`.
+- **Effects:** `BOOST_TARGET`, `TRANSFER_NEXT`, `DRAIN_SOURCE`, `INVERT_SOURCE`, `RESTORE_MEMORY`, `SPREAD`.
+- **Operators:** `CAUSE`, `FLOW`, `TIME`, `FORM`, `MEMORY`, `EXCEPTION`. Each operator has a server-enforced effect allowlist.
+- **Private objectives:** player-specific node-energy missions and personal score. Private fragments are projected only to the authenticated player.
+- **Shared play:** players take turns advancing the world; rule authorship and host permissions are enforced server-side.
+
+## Engineering principles
+
+- Authoritative server: clients submit intent; server owns rules, turns, victory and private information.
+- Clean Architecture: domain rules are independent from FastAPI, SQLAlchemy, Redis and UI.
+- Durable idempotency receipts and optimistic state versions prevent duplicate or stale writes.
+- Offline-first command queue preserves intent and the same command ID across retries; tokens are never stored in the queue.
+- REST and WebSocket return per-player projections, never the raw aggregate.
+- Explicit UI states: `Idle`, `Loading`, `Success`, `Empty`, `Offline`, `Conflict`, `Error`.
+- Secret-redacted structured logs, rate limits, bounded input and privacy-aware telemetry.
+- Quality is evidenced by tests and measurements, not by a “AAA” label.
+
+## Architecture
+
+| Layer | Responsibility |
 |---|---|
-| `apps/mobile` | Android/iOS game shell and presentation |
-| `apps/web` | Web companion and room entry |
-| `services/game-api` | Authoritative sessions, commands and identity |
-| `packages/game-engine` | Deterministic rules, phases, scoring and validation |
-| `packages/protocol` | Versioned API/WebSocket contracts |
-| `packages/client-sdk` | Typed transport, reconnect and offline queue |
-| `packages/design-system` | Tokens, components, accessibility and motion |
-| `docs` | Product, game design, architecture, operations and decisions |
-| `tests` | Unit, integration, contract, security and end-to-end suites |
+| `src/synapse_server/rules_engine.py` | deterministic scenario rules and energy simulation |
+| `src/synapse_server/service.py` | use cases, authorization and private projections |
+| `src/synapse_server/repository.py` | SQLite persistence |
+| `src/synapse_server/sqlalchemy_repository.py` | PostgreSQL-ready transactional persistence |
+| `src/synapse_server/api.py` | FastAPI REST, WebSocket and lifecycle |
+| `src/synapse_server/redis_runtime.py` | shared rate limit and cross-replica signals |
+| `client/` | typed transport and offline queue |
+| `magicpath/` | PARADA client component and integration adapter |
 
-The existing multiplayer backend 0.3.0 and MagicPath client are the implementation baseline for this repository. Their published status must be distinguished from local artifacts: a release package is not considered integrated until its source, tests and checks are committed here.
-
-## Quality gates
-
-Every change is expected to preserve:
-
-1. Deterministic and server-authoritative game rules.
-2. Authentication and authorization at every state-changing boundary.
-3. Idempotent commands with optimistic version checks.
-4. Privacy-safe player projections; one player must never receive another player's hidden information.
-5. Explicit UI states: `Idle`, `Loading`, `Success`, `Empty`, `Offline`, `Conflict` and `Error`.
-6. Tests for critical logic and regression cases.
-7. Secret-free logs, reproducible builds and dependency/security checks.
+The distributed architecture is prepared for PostgreSQL and Redis. Real database/Redis cluster tests remain release gates; SQLite/fake-Redis tests are not presented as cluster proof.
 
 ## Local development
 
-The first committed backend package will define the supported Python runtime and exact commands. Until then, do not infer that a deployment is production-ready from documentation alone. See [the implementation roadmap](docs/ROADMAP.md) and [the release gates](docs/RELEASE_GATES.md).
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -e '.[test]'
+export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export DATABASE_PATH="./data/synapse.sqlite3"
+export CORS_ORIGINS="http://localhost:5173,http://localhost:3000"
+PYTHONPATH=src uvicorn synapse_server.api:app --host 127.0.0.1 --port 8000
+```
 
-## Current status
+OpenAPI docs are available at `http://127.0.0.1:8000/docs`. SQLite local mode does not need PostgreSQL or Redis.
 
-- Repository baseline: being established on `main`.
-- Multiplayer backend reference: 0.3.0, with SQLite/local test mode and PostgreSQL/Redis adapters prepared.
-- External runtime verification: real PostgreSQL, Redis, Docker Compose, multi-replica E2E and physical-device E2E remain separate release gates.
-- MagicPath publication: the client source is not considered deployed merely because a local build passes.
+Client checks:
 
-## Engineering principle
+```bash
+cd client
+npm install
+npm run typecheck
+npm test
+```
 
-**Build the smallest complete vertical slice, prove it, then expand.** No fake completion badges, silent fallbacks, hidden state leaks or unchecked auto-merges.
+Backend verification:
+
+```bash
+PYTHONPATH=src pytest -q
+python tools/validate_contracts.py
+```
+
+## Current integration status
+
+- Multiplayer backend 0.3.0 reference package: validated locally; source integration into this repository is being completed.
+- Prior package verification: 116 backend tests, 91.73% branch coverage, 13 TypeScript tests. The repository contract suite adds 6 tests.
+- Prior SQLite load baseline: 12 players, 420/420 successful concurrent reads, p50 66.67 ms, p95 209.46 ms, p99 280.90 ms in that run. It is a single-process SQLite measurement, not a distributed benchmark.
+- PostgreSQL/Redis adapters were tested with SQLite/fakes. Real services, Docker Compose, multi-replica load and device E2E remain open gates.
+- MagicPath source is available locally, but its latest multiplayer component has not been published to the MagicPath workspace; the earlier External Agent API quota was exhausted.
+
+See [the roadmap](docs/ROADMAP.md), [game design](docs/GAME_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [threat model](docs/SECURITY_THREAT_MODEL.md) and [release gates](docs/RELEASE_GATES.md).

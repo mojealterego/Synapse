@@ -1,41 +1,47 @@
 # SYNAPSE — wizja produktu
 
 ## Misja
-SYNAPSE ma zamienić zwykłe spotkanie w pamiętne wydarzenie społeczne. PARADA jest pierwszą grą referencyjną: mobilną grą imprezową z ukrytymi informacjami, asymetrycznymi rolami, krótkimi rundami i decyzjami, które tworzą rozmowę przy stole. Budujemy kompletne doświadczenie: od pierwszego zaproszenia, przez napięcie rundy, po rewanż.
+SYNAPSE to wieloosobowa gra strategiczno-symulacyjna o sterowaniu żywą siecią energii. Gracze nie klikają gotowych ruchów na planszy: projektują reguły, obserwują skutki ich działania i wspólnie próbują doprowadzić system do warunków zwycięstwa. Każdy operator ma inne możliwości, a prywatne misje tworzą dodatkowe cele osobiste.
 
-## Odbiorcy i sytuacje
-- Grupy znajomych spotykające się na żywo.
-- Imprezy i wydarzenia, na których uczestnicy dołączają z własnych telefonów.
-- Gracze casualowi, którzy nie chcą czytać długich instrukcji.
-- Gospodarz sesji, który potrzebuje kontroli i czytelnego przebiegu gry.
+PARADA jest mobilnym doświadczeniem tej gry: ma sprawić, że złożona symulacja jest czytelna, widowiskowa i dostępna dla grupy grającej na telefonach.
 
 ## Główna obietnica
-1. Gospodarz tworzy pokój.
-2. Uczestnicy dołączają kodem lub linkiem.
-3. Każdy otrzymuje własny widok, rolę i prywatny cel.
-4. Serwer prowadzi rozgrywkę i egzekwuje reguły.
-5. Aplikacja wyjaśnia wynik, a grupa może natychmiast zagrać ponownie.
+- **Twórz:** buduj prawa opisujące zachowanie świata.
+- **Przewiduj:** czytaj sieć, energię, warunki wyzwalania i cooldowny.
+- **Negocjuj:** uzgadniaj priorytety i ograniczaj konflikty.
+- **Uruchamiaj:** wykonuj kolejne cykle i obserwuj ewolucję sieci.
+- **Osiągaj:** realizuj cel scenariusza oraz własną ukrytą misję.
 
-## Zasady produktu
-- Bez rejestracji przed pierwszą grą.
-- Reguły proste do rozpoczęcia, z głębią wynikającą z interakcji graczy.
-- Brak płatnych przewag psujących uczciwość.
-- Prywatny sekret gracza widoczny wyłącznie dla niego i uprawnionego serwera.
-- Rozgrywka odporna na chwilową utratę łączności.
-- Jasne stany: zapisano, oczekuje, offline, konflikt lub błąd.
+## Filary produktu
 
-## Wskaźniki
+1. **Czytelna złożoność:** reguły mają być zrozumiałe bez ujawniania całej strategii przeciwników.
+2. **Asymetria z sensem:** sześć operatorów daje odmienne możliwości tworzenia efektów.
+3. **Wspólny świat:** wszyscy widzą ten sam publiczny stan i konsekwencje działań.
+4. **Prywatna motywacja:** operator i misja są widoczne wyłącznie dla właściwego gracza.
+5. **Konsekwencja:** priorytety, konflikty i cooldowny deterministycznie wpływają na wynik cyklu.
+6. **Multiplayer odporny na sieć:** reconnect, kolejka offline, idempotencja i konflikty wersji.
+7. **Prezentacja premium:** sieć energetyczna ma być emocjonująca wizualnie, ale informacja pozostaje ważniejsza niż efekty.
+
+## Główna pętla
+Lobby → przydział operatora/misji → odczyt stanu sieci → projektowanie i modyfikacja praw → rozstrzygnięcie cyklu → aktualizacja misji/progresu → zwycięstwo lub kolejny cykl → podsumowanie i rewanż.
+
+## Scenariusze
+- HARMONY: zrównoważenie średniej energii i rozstępu między węzłami.
+- SURGE: podniesienie średniej energii i utrzymanie odpowiedniej liczby wysokoenergetycznych węzłów.
+- SURVIVAL: przetrwanie wymaganej liczby cykli w bezpiecznym przedziale energii.
+
+Warunki są egzekwowane na serwerze i muszą być współdzielone jako jeden kontrakt domeny z klientem.
+
+## Mierniki jakości
 | Obszar | Miernik |
 |---|---|
-| Aktywacja | czas od otwarcia aplikacji do dołączenia do pokoju |
-| Pierwsza wartość | odsetek pokoi, które rozpoczęły rundę |
-| Zrozumiałość | odsetek graczy kończących pierwszą rundę bez pomocy |
-| Retencja | rewanże na pokój |
+| Zrozumienie | czas do pierwszej poprawnie utworzonej reguły |
+| Strategia | liczba sensownych zmian praw na rundę |
+| Współpraca | udział graczy w projektowaniu i cyklach |
+| Retencja | rewanże na sesję |
 | Stabilność | udane dołączenia, reconnect i komendy |
-| Sprawiedliwość | naruszenia prywatnych projekcji — cel zero |
-| Wydajność | p50/p95/p99 API i czas propagacji stanu |
-
-Metryki są zagregowane. Nie zbieramy treści prywatnych misji jako telemetrii.
+| Uczciwość | zero ujawnionych prywatnych misji |
+| Wydajność | p50/p95/p99 API, propagacja eventów, FPS, pamięć |
 
 ## Standard AAA
-AAA oznacza mierzalną jakość wykonania: spójną art direction, płynne animacje, dopracowany dźwięk/haptykę, dostępność, bezpieczeństwo, wydajność i testy na urządzeniach. Każdy wymiar ma własny dowód odbioru.
+AAA oznacza mierzalną jakość wykonania: spójną art direction, animację przepływu energii, warstwę dźwiękową, haptykę, dostępność, bezpieczeństwo, wydajność i testy na urządzeniach. Każdy wymiar ma własny dowód odbioru; nie używamy etykiety AAA jako substytutu gotowości.

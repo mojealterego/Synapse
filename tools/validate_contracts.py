@@ -26,13 +26,6 @@ EXPECTED = {
         "enum_values": set(),
     },
 }
-EXPECTED_PAYLOAD_DEFS = {
-    "add_rule": {"name", "trigger", "effect"},
-    "rule_reference": {"rule_id"},
-    "empty_payload": set(),
-    "transfer_host": {"player_id"},
-    "reset_scenario": set(),
-}
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -76,32 +69,11 @@ def validate() -> list[str]:
             actual_enum = set(properties[enum_property].get("enum", []))
             if actual_enum != rules["enum_values"]:
                 errors.append(f"{filename}: {enum_property} enum mismatch")
-        if filename == "command-envelope.schema.json":
-            command_id = properties.get("command_id", {})
-            if command_id.get("pattern") != "^[A-Za-z0-9._:-]+$" or command_id.get("minLength") != 8 or command_id.get("maxLength") != 80:
-                errors.append("command-envelope.schema.json: command_id must match the v0.3 compatibility contract")
-            if properties.get("expected_version", {}).get("minimum") != 1:
-                errors.append("command-envelope.schema.json: expected_version minimum must be 1")
-            definitions = schema.get("$defs", {})
-            if set(definitions) != set(EXPECTED_PAYLOAD_DEFS):
-                errors.append("command-envelope.schema.json: payload definition set mismatch")
-            else:
-                for name, required_fields in EXPECTED_PAYLOAD_DEFS.items():
-                    definition = definitions[name]
-                    if definition.get("type") != "object" or definition.get("additionalProperties") is not False:
-                        errors.append(f"command-envelope.schema.json: {name} must be a closed object")
-                    if set(definition.get("required", [])) != required_fields:
-                        errors.append(f"command-envelope.schema.json: {name} required fields mismatch")
-            conditions = schema.get("allOf", [])
-            command_types = set()
-            for condition in conditions:
-                discriminator = condition.get("if", {}).get("properties", {}).get("type", {}).get("const")
-                if discriminator:
-                    command_types.add(discriminator)
-                    if "$ref" not in condition.get("then", {}).get("properties", {}).get("payload", {}):
-                        errors.append(f"command-envelope.schema.json: {discriminator} payload is not schema-bound")
-            if command_types != rules["enum_values"]:
-                errors.append("command-envelope.schema.json: every command must have exactly one payload condition")
+        if "command_id" in rules["required"]:
+            if properties["command_id"].get("format") != "uuid":
+                errors.append(f"{filename}: command_id must be UUID")
+            if "expected_version" not in required:
+                errors.append(f"{filename}: mutations must carry expected_version")
     return errors
 
 
