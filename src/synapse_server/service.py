@@ -53,7 +53,12 @@ class SynapseService:
         session = self.repository.get_session_by_code(room_code)
         if session["state"].get("game_status") == "CLOSED":
             raise Gone("This room has been closed by its host")
-        player = {"id": new_id(), "display_name": display_name, "role": "PLAYER"}
+        player = {
+            "id": new_id(),
+            "display_name": display_name,
+            "role": "PLAYER",
+            "stats": {"score": 0, "rules_created": 0, "cycles_advanced": 0},
+        }
         token = self._token(player, session["id"], "PLAYER")
         refresh_token = secrets.token_urlsafe(48)
         fragment = self._new_private_fragment(session["state"])
@@ -122,6 +127,11 @@ class SynapseService:
 
     def command(self, *, session_id: str, player: dict[str, str], command_id: str, expected_version: int, command_type: str, payload: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         def mutate(state: dict[str, Any]) -> dict[str, Any]:
+            for participant in state.get("players", []):
+                stats = participant.setdefault("stats", {})
+                stats.setdefault("score", 0)
+                stats.setdefault("rules_created", 0)
+                stats.setdefault("cycles_advanced", 0)
             if not any(item["id"] == player["id"] for item in state["players"]):
                 raise Forbidden("Player does not belong to this session")
             if state.get("game_status") == "CLOSED" and command_type != "RESET_SCENARIO":
@@ -148,6 +158,9 @@ class SynapseService:
                 if operator == "MEMORY" and rule["trigger"] != "NODE_CHANGED":
                     raise ValidationFailure("MEMORY operator requires the NODE_CHANGED trigger")
                 state["rules"].append(rule)
+                stats = next(item for item in state["players"] if item["id"] == player["id"])["stats"]
+                stats["rules_created"] += 1
+                stats["score"] += 10
                 add_event(state, "LAW", "Nowe prawo ustanowione", rule["name"])
             elif command_type == "TOGGLE_RULE":
                 rule_id = self._rule_id(payload)
@@ -186,7 +199,12 @@ class SynapseService:
                 if player["id"] != active_player_id and player["role"] != "HOST":
                     raise Forbidden("It is not your turn to advance the world")
                 state, _ = run_cycle(state)
+                actor_stats = next(item for item in state["players"] if item["id"] == active_player_id)["stats"]
+                actor_stats["cycles_advanced"] += 1
+                actor_stats["score"] += 3
                 self._update_private_missions(state)
+                if state["game_status"] in {"WON", "LOST"}:
+                    self._finalize_results(state)
             elif command_type == "CLOSE_SESSION":
                 if player["role"] != "HOST":
                     raise Forbidden("Only the host can close the room")
@@ -224,7 +242,14 @@ class SynapseService:
                     raise ValidationFailure("Invalid scenario reset payload")
                 host = next(p for p in state["players"] if p["role"] == "HOST")
                 reset = create_initial_state(scenario, host)
-                reset["players"] = state["players"]
+                reset["players"] = [
+                    {
+                        **participant,
+                        "stats": {"score": 0, "rules_created": 0, "cycles_advanced": 0},
+                    }
+                    for participant in state["players"]
+                ]
+                reset["results"] = None
                 previous_fragments = state.get("private_fragments", {})
                 reset_fragments = {}
                 for participant in reset["players"]:
@@ -254,6 +279,34 @@ class SynapseService:
         )
         response.update(self.project_state(response["state"], player["id"]))
         return response, duplicate
+
+    @staticmethod
+    def _finalize_results(state: dict[str, Any]) -> None:
+        """Publish only earned totals after the game ends, never private mission details."""
+        results = []
+        team_victory_bonus = 10 if state["game_status"] == "WON" else 0
+        fragments = state.get("private_fragments", {})
+        for participant in state.get("players", []):
+            stats = participant.setdefault("stats", {})
+            mission_bonus = int(fragments.get(participant["id"], {}).get("personal_score", 0)) * 5
+            results.append({
+                "player_id": participant["id"],
+                "display_name": participant["display_name"],
+                "score": int(stats.get("score", 0)) + mission_bonus + team_victory_bonus,
+                "rules_created": int(stats.get("rules_created", 0)),
+                "cycles_advanced": int(stats.get("cycles_advanced", 0)),
+                "mission_bonus": mission_bonus,
+                "team_victory_bonus": team_victory_bonus,
+            })
+        results.sort(key=lambda result: (
+            -result["score"],
+            -result["rules_created"],
+            -result["cycles_advanced"],
+            result["player_id"],
+        ))
+        for rank, result in enumerate(results, start=1):
+            result["rank"] = rank
+        state["results"] = results
 
     @staticmethod
     def _update_private_missions(state: dict[str, Any]) -> None:

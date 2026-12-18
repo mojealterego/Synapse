@@ -50,16 +50,21 @@ def create_initial_state(scenario_id: str, host: dict[str, str]) -> dict[str, An
         {"id": 4, "label": "PAMIĘĆ", "energy": 31, "color": NODE_COLORS[4]},
         {"id": 5, "label": "RDZEŃ", "energy": 55, "color": NODE_COLORS[3]},
     ]
+    host_player = {
+        **host,
+        "stats": {"score": 0, "rules_created": 0, "cycles_advanced": 0},
+    }
     return {
         "schema": "synapse-state-v1",
         "scenario_id": scenario_id,
         "game_status": "ACTIVE",
+        "results": None,
         "phase": 1,
         "total_cycles": 0,
         "selected_player": 0,
         "nodes": nodes,
         "rules": [],
-        "players": [host],
+        "players": [host_player],
         "private_fragments": {},
         "memory": [node["energy"] for node in nodes],
         "last_changed_node": None,
