@@ -1,0 +1,15 @@
+{
+  "name": "SYNAPSE — żywa sieć energii",
+  "short_name": "SYNAPSE",
+  "description": "Strategiczna symulacja sieci energii dla wielu graczy.",
+  "lang": "pl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

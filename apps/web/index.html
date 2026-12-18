@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d16">
+  <meta name="description" content="SYNAPSE — wieloosobowa symulacja żywej sieci energii. Projektuj prawa. Steruj przepływem. Zmień wynik.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>SYNAPSE — sieć, która odpowiada</title>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <main class="boot-screen">
+      <div class="brand-mark">S<span>•</span></div>
+      <p>Inicjalizacja sieci SYNAPSE…</p>
+    </main>
+  </div>
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+  <dialog id="rule-dialog" class="modal">
+    <form id="rule-form" class="modal-card">
+      <div class="modal-head">
+        <div><span class="eyebrow">EDYTOR PRAW</span><h2>Ustanów nowe prawo</h2></div>
+        <button class="icon-button" type="button" data-action="close-rule" aria-label="Zamknij">×</button>
+      </div>
+      <label>Nazwa prawa<input name="name" maxlength="48" minlength="1" required placeholder="np. Impuls zwrotny"></label>
+      <div class="form-grid">
+        <label>Warunek<select name="trigger"><option value="ALWAYS">Zawsze</option><option value="ENERGY_ABOVE">Średnia energii powyżej</option><option value="ENERGY_BELOW">Średnia energii poniżej</option><option value="NODE_CHANGED">Zmiana węzła</option></select></label>
+        <label>Efekt<select name="effect"></select></label>
+      </div>
+      <div class="form-grid">
+        <label>Próg energii<input name="threshold" type="number" min="0" max="100" value="60"></label>
+        <label>Siła efektu<input name="magnitude" type="number" min="1" max="30" value="7"></label>
+      </div>
+      <div class="form-grid">
+        <label>Priorytet<input name="priority" type="number" min="1" max="5" value="3"></label>
+        <label>Cooldown (cykle)<input name="cooldown" type="number" min="0" max="8" value="0"></label>
+      </div>
+      <p id="operator-rule-hint" class="form-hint"></p>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-rule">Anuluj</button><button class="button button-primary" type="submit">Dodaj prawo <span>↗</span></button></div>
+    </form>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
