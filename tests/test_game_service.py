@@ -1,8 +1,6 @@
-from copy import deepcopy
-
 import pytest
 
-from synapse_server.errors import Conflict, Forbidden, Unauthorized, ValidationFailure
+from synapse_server.errors import Conflict, Forbidden, Unauthorized
 from synapse_server.service import OPERATOR_EFFECTS
 from conftest import allowed_rule_payload
 
@@ -25,7 +23,7 @@ def test_public_projection_never_contains_private_fragments(service):
 
 def test_player_cannot_read_private_projection_of_another_player(service):
     host = service.create_session("Host", "HARMONY")
-    guest = service.join_session(host["room_code"], "Guest")
+    service.join_session(host["room_code"], "Guest")
     state = service.repository.get_session_by_id(host["session_id"])["state"]
     with pytest.raises(Forbidden):
         service.project_state(state, "not-a-session-member")
@@ -78,7 +76,8 @@ def test_operator_effect_allowlist_is_enforced_by_service(service):
     host = service.create_session("Host", "HARMONY")
     player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
     operator = host["private_view"]["operator"]
-    forbidden_effect = next(effect for effect in {"BOOST_TARGET", "TRANSFER_NEXT", "DRAIN_SOURCE", "INVERT_SOURCE", "RESTORE_MEMORY", "SPREAD"} if effect not in OPERATOR_EFFECTS[operator])
+    all_effects = {"BOOST_TARGET", "TRANSFER_NEXT", "DRAIN_SOURCE", "INVERT_SOURCE", "RESTORE_MEMORY", "SPREAD"}
+    forbidden_effect = next(effect for effect in all_effects if effect not in OPERATOR_EFFECTS[operator])
     payload = {**allowed_rule_payload(host), "effect": forbidden_effect}
     if operator == "MEMORY":
         payload["trigger"] = "NODE_CHANGED"
@@ -91,14 +90,14 @@ def test_host_can_transfer_ownership_atomically(service):
     host = service.create_session("Host", "HARMONY")
     guest = service.join_session(host["room_code"], "Guest")
     host_player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
-    new_host_id = guest["player_id"]
     result, duplicate = service.command(
         session_id=host["session_id"], player=host_player, command_id="transfer-host-001",
-        expected_version=guest["version"], command_type="TRANSFER_HOST", payload={"player_id": new_host_id},
+        expected_version=guest["version"], command_type="TRANSFER_HOST", payload={"player_id": guest["player_id"]},
     )
     assert not duplicate
     assert [player["role"] for player in result["state"]["players"]] == ["PLAYER", "HOST"]
-    assert service.repository.authenticate_player(host["session_id"], host["player_id"], "not-the-token") if False else True
+    persisted = service.repository.get_session_by_id(host["session_id"])
+    assert [player["role"] for player in persisted["state"]["players"]] == ["PLAYER", "HOST"]
 
 
 def test_refresh_rotates_access_and_refresh_tokens(service):
@@ -137,16 +136,20 @@ def test_private_mission_progress_is_confined_to_each_player(service):
     assert state["private_fragments"][host["player_id"]]["personal_score"] == 0
 
 
-def test_reset_scenario_preserves_players_and_rotates_private_missions(service):
+def test_reset_scenario_preserves_players_and_operator_but_resets_mission(service):
     host = service.create_session("Host", "HARMONY")
     guest = service.join_session(host["room_code"], "Guest")
     player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
-    result, _ = service.command(session_id=host["session_id"], player=player, command_id="reset-scenario-001",
-                                expected_version=guest["version"], command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"})
+    result, _ = service.command(
+        session_id=host["session_id"], player=player, command_id="reset-scenario-001",
+        expected_version=guest["version"], command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"},
+    )
     assert result["state"]["scenario_id"] == "SURGE"
     assert len(result["state"]["players"]) == 2
     assert "private_fragments" not in result["state"]
-    assert result["private_view"] == host["private_view"] or result["private_view"]["operator"] == host["private_view"]["operator"]
+    assert result["private_view"]["operator"] == host["private_view"]["operator"]
+    assert result["private_view"]["mission"]["completed"] is False
+    assert result["private_view"]["personal_score"] == 0
 
 
 def test_only_host_can_add_nodes_and_close_room(service):
