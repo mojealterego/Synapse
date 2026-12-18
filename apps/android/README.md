@@ -31,7 +31,7 @@ No public backend hostname is assumed or embedded. Set the API origin at build t
 SYNAPSE_API_BASE=https://api.your-domain.example npm run configure
 ```
 
-Or leave it unset and enter the real HTTPS API origin in the game's lobby. The generated `apps/web/native-config.js` contains only the public API origin and is ignored by Git. Never place JWT secrets, database credentials, signing keys or refresh tokens in this file.
+Or leave it unset and enter the real HTTPS API origin in the game's lobby. The generated `apps/web/native-config.js` contains only the public API origin and is ignored by Git. The API server must include the exact Capacitor WebView origin `https://localhost` in its `CORS_ORIGINS` allowlist; also retain the hosted PWA origin there. Never place JWT secrets, database credentials, signing keys or refresh tokens in this file.
 
 ## Release signing
 

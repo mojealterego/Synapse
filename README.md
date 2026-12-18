@@ -68,7 +68,7 @@ OpenAPI docs are available at `http://127.0.0.1:8000/docs`. SQLite local mode do
 
 ## Web / PWA client
 
-Run `python -m http.server 5173 --directory apps/web` and open `http://localhost:5173`. Set API base to `http://localhost:8000`. In production, Caddy serves the PWA and proxies `/v1/*` and `/health*` to FastAPI on the same HTTPS origin. Refresh tokens stay in memory; copy the recovery key to secure storage if you need to restore a session.
+Run `python -m http.server 5173 --directory apps/web` and open `http://localhost:5173`. Set API base to `http://localhost:8000`. In production, Caddy serves the PWA and proxies `/v1/*` and `/health*` to FastAPI on the same HTTPS origin. For a native Capacitor Android build that connects to a separate API hostname, add the exact WebView origin `https://localhost` to `CORS_ORIGINS` as well as the PWA origin. Refresh tokens stay in memory; copy the recovery key to secure storage if you need to restore a session.
 
 Client checks:
 
