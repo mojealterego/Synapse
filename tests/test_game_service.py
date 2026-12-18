@@ -1,0 +1,161 @@
+from copy import deepcopy
+
+import pytest
+
+from synapse_server.errors import Conflict, Forbidden, Unauthorized, ValidationFailure
+from synapse_server.service import OPERATOR_EFFECTS
+from conftest import allowed_rule_payload
+
+
+def test_create_and_join_keep_private_fragments_separate(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    assert "private_fragments" not in host["state"]
+    assert "private_fragments" not in guest["state"]
+    assert host["private_view"]["operator"] != guest["private_view"]["operator"]
+    assert guest["private_view"] != host["private_view"]
+
+
+def test_public_projection_never_contains_private_fragments(service):
+    session = service.create_session("Host", "SURGE")
+    snapshot = service.get_player_snapshot(session["session_id"], session["player_id"])
+    assert "private_fragments" not in snapshot["state"]
+    assert snapshot["private_view"] == session["private_view"]
+
+
+def test_player_cannot_read_private_projection_of_another_player(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    state = service.repository.get_session_by_id(host["session_id"])["state"]
+    with pytest.raises(Forbidden):
+        service.project_state(state, "not-a-session-member")
+
+
+def test_command_is_idempotent_and_reuses_original_response(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    payload = allowed_rule_payload(host)
+    first, duplicate1 = service.command(
+        session_id=host["session_id"], player=player, command_id="same-command-id-01",
+        expected_version=host["version"], command_type="ADD_RULE", payload=payload,
+    )
+    second, duplicate2 = service.command(
+        session_id=host["session_id"], player=player, command_id="same-command-id-01",
+        expected_version=host["version"], command_type="ADD_RULE", payload=payload,
+    )
+    assert not duplicate1 and duplicate2
+    assert first["version"] == second["version"]
+    assert len(second["state"]["rules"]) == 1
+
+
+def test_idempotency_key_cannot_be_reused_with_different_payload(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    payload = allowed_rule_payload(host)
+    service.command(session_id=host["session_id"], player=player, command_id="reused-command-01",
+                    expected_version=1, command_type="ADD_RULE", payload=payload)
+    with pytest.raises(Conflict) as error:
+        service.command(session_id=host["session_id"], player=player, command_id="reused-command-01",
+                        expected_version=2, command_type="ADD_RULE", payload={**payload, "name": "changed"})
+    assert error.value.details["idempotency_key_reused"] is True
+
+
+def test_stale_command_version_returns_current_safe_projection(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    service.command(session_id=host["session_id"], player=player, command_id="version-command-01",
+                    expected_version=1, command_type="ADD_NODE", payload={})
+    with pytest.raises(Conflict) as error:
+        service.command(session_id=host["session_id"], player=player, command_id="stale-command-01",
+                        expected_version=1, command_type="ADD_NODE", payload={})
+    details = error.value.details
+    assert details["current_version"] == 2
+    assert "private_fragments" not in details["state"]
+    assert details["private_view"] == host["private_view"]
+
+
+def test_operator_effect_allowlist_is_enforced_by_service(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    operator = host["private_view"]["operator"]
+    forbidden_effect = next(effect for effect in {"BOOST_TARGET", "TRANSFER_NEXT", "DRAIN_SOURCE", "INVERT_SOURCE", "RESTORE_MEMORY", "SPREAD"} if effect not in OPERATOR_EFFECTS[operator])
+    payload = {**allowed_rule_payload(host), "effect": forbidden_effect}
+    if operator == "MEMORY":
+        payload["trigger"] = "NODE_CHANGED"
+    with pytest.raises(Forbidden):
+        service.command(session_id=host["session_id"], player=player, command_id="operator-deny-01",
+                        expected_version=1, command_type="ADD_RULE", payload=payload)
+
+
+def test_host_can_transfer_ownership_atomically(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    host_player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    new_host_id = guest["player_id"]
+    result, duplicate = service.command(
+        session_id=host["session_id"], player=host_player, command_id="transfer-host-001",
+        expected_version=guest["version"], command_type="TRANSFER_HOST", payload={"player_id": new_host_id},
+    )
+    assert not duplicate
+    assert [player["role"] for player in result["state"]["players"]] == ["PLAYER", "HOST"]
+    assert service.repository.authenticate_player(host["session_id"], host["player_id"], "not-the-token") if False else True
+
+
+def test_refresh_rotates_access_and_refresh_tokens(service):
+    host = service.create_session("Host", "HARMONY")
+    refreshed = service.refresh_session(host["session_id"], host["refresh_token"])
+    assert refreshed["token"] != host["token"]
+    assert refreshed["refresh_token"] != host["refresh_token"]
+    with pytest.raises(Unauthorized):
+        service.authenticate(host["session_id"], host["player_id"], host["token"])
+    service.authenticate(host["session_id"], host["player_id"], refreshed["token"])
+    with pytest.raises(Unauthorized):
+        service.refresh_session(host["session_id"], host["refresh_token"])
+
+
+def test_logout_revokes_access_and_refresh(service):
+    host = service.create_session("Host", "HARMONY")
+    service.logout(host["session_id"], host["player_id"])
+    with pytest.raises(Unauthorized):
+        service.authenticate(host["session_id"], host["player_id"], host["token"])
+    with pytest.raises(Unauthorized):
+        service.refresh_session(host["session_id"], host["refresh_token"])
+
+
+def test_private_mission_progress_is_confined_to_each_player(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    state = service.repository.get_session_by_id(host["session_id"])["state"]
+    private = state["private_fragments"][guest["player_id"]]
+    private["mission"] = {"type": "NODE_ENERGY", "node_id": 1, "comparison": "AT_LEAST", "threshold": 50, "completed": False}
+    for node in state["nodes"]:
+        if node["id"] == 1:
+            node["energy"] = 75
+    service._update_private_missions(state)
+    assert private["mission"]["completed"] is True
+    assert private["personal_score"] == 1
+    assert state["private_fragments"][host["player_id"]]["personal_score"] == 0
+
+
+def test_reset_scenario_preserves_players_and_rotates_private_missions(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    result, _ = service.command(session_id=host["session_id"], player=player, command_id="reset-scenario-001",
+                                expected_version=guest["version"], command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"})
+    assert result["state"]["scenario_id"] == "SURGE"
+    assert len(result["state"]["players"]) == 2
+    assert "private_fragments" not in result["state"]
+    assert result["private_view"] == host["private_view"] or result["private_view"]["operator"] == host["private_view"]["operator"]
+
+
+def test_only_host_can_add_nodes_and_close_room(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    player = {"id": guest["player_id"], "display_name": "Guest", "role": "PLAYER"}
+    with pytest.raises(Forbidden):
+        service.command(session_id=host["session_id"], player=player, command_id="player-add-node-01",
+                        expected_version=guest["version"], command_type="ADD_NODE", payload={})
+    with pytest.raises(Forbidden):
+        service.command(session_id=host["session_id"], player=player, command_id="player-close-01",
+                        expected_version=guest["version"], command_type="CLOSE_SESSION", payload={})

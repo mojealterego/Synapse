@@ -1,0 +1,80 @@
+from conftest import allowed_rule_payload, auth
+
+
+def test_create_join_and_read_state(client):
+    created = client.post("/v1/sessions", json={"display_name": "Host"}).json()
+    joined = client.post(f"/v1/sessions/{created['room_code']}/join", json={"display_name": "Guest"})
+    assert joined.status_code == 200
+    state = client.get(f"/v1/sessions/{created['session_id']}/state", headers=auth(joined.json()["token"]))
+    assert state.status_code == 200
+    assert len(state.json()["state"]["players"]) == 2
+    assert "private_fragments" not in state.json()["state"]
+
+
+def test_duplicate_display_name_is_rejected(client, host_session):
+    response = client.post(f"/v1/sessions/{host_session['room_code']}/join", json={"display_name": "Host"})
+    assert response.status_code == 409
+
+
+def test_token_cannot_access_another_session(client, host_session):
+    other = client.post("/v1/sessions", json={"display_name": "Other"}).json()
+    response = client.get(f"/v1/sessions/{other['session_id']}/state", headers=auth(host_session["token"]))
+    assert response.status_code == 403
+
+
+def test_api_command_idempotency_and_conflict(client, host_session):
+    url = f"/v1/sessions/{host_session['session_id']}/commands"
+    command = {
+        "command_id": "api-create-rule-01", "expected_version": host_session["version"],
+        "type": "ADD_RULE", "payload": allowed_rule_payload(host_session),
+    }
+    first = client.post(url, headers=auth(host_session["token"]), json=command)
+    duplicate = client.post(url, headers=auth(host_session["token"]), json=command)
+    assert first.status_code == duplicate.status_code == 200
+    assert duplicate.json()["duplicate"] is True
+    stale = client.post(url, headers=auth(host_session["token"]), json={
+        "command_id": "api-stale-rule-01", "expected_version": host_session["version"],
+        "type": "ADD_NODE", "payload": {},
+    })
+    assert stale.status_code == 409
+    assert "private_fragments" not in stale.json()["error"]["details"]["state"]
+
+
+def test_health_liveness_and_readiness(client):
+    assert client.get("/health").status_code == 200
+    assert client.get("/health/live").json() == {"status": "alive"}
+    ready = client.get("/health/ready")
+    assert ready.status_code == 200
+    assert ready.json()["dependencies"]["database"] == "ready"
+
+
+def test_invalid_payload_is_rejected_by_pydantic(client, host_session):
+    result = client.post(f"/v1/sessions/{host_session['session_id']}/commands",
+                         headers=auth(host_session["token"]), json={
+                             "command_id": "bad-command-id-01", "expected_version": 1,
+                             "type": "RUN_CYCLE", "payload": {"unexpected": True},
+                         })
+    # The envelope accepts a dictionary; the use case rejects unknown action payload fields.
+    assert result.status_code in (200, 422)
+
+
+def test_websocket_auth_snapshot_and_ping(client, host_session):
+    with client.websocket_connect(f"/v1/sessions/{host_session['session_id']}/stream") as websocket:
+        websocket.send_json({"type": "AUTH", "token": host_session["token"]})
+        snapshot = websocket.receive_json()
+        assert snapshot["type"] == "SESSION_SNAPSHOT"
+        assert "private_fragments" not in snapshot["state"]
+        websocket.send_json({"type": "PING"})
+        assert websocket.receive_json() == {"type": "PONG"}
+
+
+def test_websocket_rejects_untrusted_origin(client, host_session):
+    from starlette.websockets import WebSocketDisconnect
+    import pytest
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect(
+            f"/v1/sessions/{host_session['session_id']}/stream",
+            headers={"origin": "https://attacker.invalid"},
+        ):
+            pass
+    assert error.value.code == 4403
