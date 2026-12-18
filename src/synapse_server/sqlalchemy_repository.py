@@ -197,6 +197,59 @@ class SQLAlchemyRepository:
             ), {"version": version, "state_json": self.encode_state(state), "now": now, "id": session_id})
             return {"id": session_id, "room_code": row["room_code"], "version": version, "state": state}
 
+    def remove_player(self, session_id: str, player_id: str, now: int) -> dict[str, Any]:
+        """Atomically remove a non-host player under a database-level room lock."""
+        with self.transaction() as connection:
+            row = connection.execute(text(
+                "SELECT version,state_json,room_code FROM sessions WHERE id=:id" + self._lock_suffix()
+            ), {"id": session_id}).mappings().first()
+            if row is None:
+                raise NotFound("Session not found")
+            state = self.decode_state(row["state_json"])
+            players = state.get("players", [])
+            index = next((i for i, item in enumerate(players) if item.get("id") == player_id), None)
+            if index is None:
+                raise NotFound("Player is no longer in this room")
+            departing = players[index]
+            if departing.get("role") == "HOST":
+                raise Forbidden("Transfer host ownership or close the room before leaving")
+            players.pop(index)
+            if not players or sum(1 for item in players if item.get("role") == "HOST") != 1:
+                raise Conflict("A room must retain exactly one host")
+            fragments = state.get("private_fragments")
+            if isinstance(fragments, dict):
+                fragments.pop(player_id, None)
+            selected = int(state.get("selected_player", 0))
+            if index < selected:
+                selected -= 1
+            state["selected_player"] = selected % len(players)
+            next_event_id = int(state.get("next_event_id", 1))
+            events = state.setdefault("events", [])
+            events.insert(0, {
+                "id": next_event_id,
+                "cycle": int(state.get("phase", 1)),
+                "kind": "SYSTEM",
+                "title": "Gracz opuścił pokój",
+                "detail": f"{str(departing.get('display_name', 'Gracz'))[:32]} opuścił sesję.",
+            })
+            state["events"] = events[:50]
+            state["next_event_id"] = next_event_id + 1
+            if isinstance(state.get("results"), list):
+                state["results"] = [item for item in state["results"] if item.get("player_id") != player_id]
+                for rank, item in enumerate(state["results"], start=1):
+                    item["rank"] = rank
+            version = int(row["version"]) + 1
+            connection.execute(text(
+                "UPDATE sessions SET version=:version,state_json=:state_json,updated_at=:now WHERE id=:id"
+            ), {"version": version, "state_json": self.encode_state(state), "now": now, "id": session_id})
+            connection.execute(text(
+                "DELETE FROM players WHERE session_id=:session_id AND id=:player_id"
+            ), {"session_id": session_id, "player_id": player_id})
+            connection.execute(text(
+                "DELETE FROM idempotency WHERE session_id=:session_id AND player_id=:player_id"
+            ), {"session_id": session_id, "player_id": player_id})
+            return {"id": session_id, "room_code": row["room_code"], "version": version, "state": state}
+
     def find_player_by_refresh_hash(self, session_id: str, refresh_hash: str, now: int) -> dict[str, str]:
         with self.connection() as connection:
             row = connection.execute(text(
