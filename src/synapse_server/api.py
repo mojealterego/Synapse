@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from collections import defaultdict
@@ -9,6 +10,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
@@ -258,9 +260,74 @@ def create_app(settings: Settings | None = None, repository: Any | None = None, 
             metric_name = getattr(route, "path", request.url.path)
             metrics.record(str(metric_name), time.perf_counter() - started)
 
+    def request_correlation_id(request: Request) -> str:
+        candidate = request.headers.get("x-request-id", "").strip()
+        if re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", candidate):
+            return candidate
+        return uuid.uuid4().hex
+
+    def error_response(
+        request: Request,
+        *,
+        status_code: int,
+        code: str,
+        message: str,
+        details: dict[str, Any] | None = None,
+    ) -> JSONResponse:
+        correlation_id = request_correlation_id(request)
+        retryable = status_code in {408, 425, 429, 502, 503, 504} or status_code >= 500
+        error = {
+            "code": code[:80],
+            "message": message[:240],
+            "retryable": retryable,
+            "correlation_id": correlation_id,
+        }
+        if details:
+            error["details"] = details
+        return JSONResponse(
+            status_code=status_code,
+            content={"error": error},
+            headers={"X-Request-ID": correlation_id, "Cache-Control": "no-store"},
+        )
+
     @app.exception_handler(SynapseError)
-    async def synapse_error_handler(_: Request, exc: SynapseError):
-        return JSONResponse(status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}})
+    async def synapse_error_handler(request: Request, exc: SynapseError):
+        return error_response(
+            request,
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error_handler(request: Request, exc: RequestValidationError):
+        fields = sorted({
+            ".".join(str(part) for part in item.get("loc", ()) if isinstance(part, (str, int)))[:128]
+            for item in exc.errors()
+        })
+        return error_response(
+            request,
+            status_code=422,
+            code="validation_failed",
+            message="Request payload did not satisfy the API contract.",
+            details={"fields": fields},
+        )
+
+    @app.exception_handler(Exception)
+    async def unexpected_error_handler(request: Request, exc: Exception):
+        correlation_id = request_correlation_id(request)
+        logger.error(
+            "unhandled_request_error correlation_id=%s error_type=%s",
+            correlation_id,
+            type(exc).__name__,
+        )
+        return error_response(
+            request,
+            status_code=500,
+            code="internal_error",
+            message="Unexpected server error. Use the correlation ID when contacting support.",
+        )
 
     def get_principal(authorization: str | None = Header(default=None)) -> Principal:
         if not authorization or not authorization.startswith("Bearer "):

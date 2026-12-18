@@ -84,3 +84,31 @@ def test_websocket_rejects_untrusted_origin(client, host_session):
         ):
             pass
     assert error.value.code == 4403
+
+
+def test_http_errors_include_safe_retry_and_correlation_metadata(client):
+    response = client.post(
+        "/v1/sessions/INVALID!",
+        json={"display_name": "Guest"},
+        headers={"X-Request-ID": "synapse-test-request-001"},
+    )
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "synapse_error"
+    assert error["retryable"] is False
+    assert error["correlation_id"] == "synapse-test-request-001"
+    assert response.headers["X-Request-ID"] == "synapse-test-request-001"
+
+
+def test_request_validation_errors_do_not_echo_secret_input(client):
+    response = client.post(
+        "/v1/sessions",
+        json={"display_name": "Guest", "unexpected_secret": "must-not-be-echoed"},
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_failed"
+    assert error["retryable"] is False
+    assert error["correlation_id"]
+    assert "must-not-be-echoed" not in response.text
+    assert "details" in error
