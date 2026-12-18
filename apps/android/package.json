@@ -5,6 +5,7 @@
   "description": "Native Android shell for the SYNAPSE multiplayer game",
   "scripts": {
     "configure": "node scripts/configure-native.mjs",
+    "test": "node --test tests/*.test.mjs",
     "android:prepare": "node scripts/prepare-android.mjs",
     "android:sync": "cap sync android",
     "android:open": "cap open android",
