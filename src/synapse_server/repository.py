@@ -41,6 +41,11 @@ class SQLiteRepository:
         except sqlite3.Error:
             return False
 
+    def prune_expired_sessions(self, cutoff_epoch: int) -> int:
+        with self.transaction() as db:
+            cursor = db.execute("DELETE FROM sessions WHERE updated_at < ?", (cutoff_epoch,))
+            return int(cursor.rowcount)
+
     def _initialize(self) -> None:
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)

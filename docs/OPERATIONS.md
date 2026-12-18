@@ -37,3 +37,7 @@ Harmonogram, retencja, szyfrowanie i właściciel kopii są jawne. Test restore 
 ## Odtwarzanie PostgreSQL
 
 `python scripts/restore_postgres.py /var/backups/synapse/synapse-pg-YYYYMMDDTHHMMSS.ffffffZ.dump --confirm` odtwarza archiwum wyłącznie do pustej bazy. Przed uruchomieniem ustaw `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` i `PGPASSWORD` przez secret manager lub chronione środowisko. Narzędzie odmawia pracy na bazie z istniejącymi tabelami, sprawdza listę archiwum przez `pg_restore --list`, odtwarza w jednej transakcji i weryfikuje liczbę wierszy w `sessions`, `players` oraz `idempotency`. Próbny restore do izolowanej bazy i pomiar RPO/RTO pozostają obowiązkowym ćwiczeniem przed produkcją.
+
+## Retencja sesji
+
+`SESSION_RETENTION_DAYS` domyślnie wynosi 30 dni (dopuszczalny zakres 7–365). Usuwane są całe sesje, których `updated_at` jest starsze niż cutoff; klucze obce kaskadowo usuwają rekordy graczy i receiptów idempotencji. Usługa `synapse-retention` wykonuje kontrolę co 24 godziny. Aktywna, ale nieużywana sesja także wygasa po okresie retencji; użytkownik musi rozpocząć nowy pokój. Retencja sesji nie jest tym samym co retencja backupów.

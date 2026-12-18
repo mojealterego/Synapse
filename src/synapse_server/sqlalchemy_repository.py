@@ -68,6 +68,14 @@ class SQLAlchemyRepository:
         except SQLAlchemyError:
             return False
 
+    def prune_expired_sessions(self, cutoff_epoch: int) -> int:
+        with self.transaction() as connection:
+            result = connection.execute(
+                text("DELETE FROM sessions WHERE updated_at < :cutoff"),
+                {"cutoff": cutoff_epoch},
+            )
+            return int(result.rowcount or 0)
+
     def _initialize(self) -> None:
         if self.dialect_name == "sqlite" and self.database_url.startswith("sqlite:///"):
             raw_path = self.database_url.removeprefix("sqlite:///").split("?", 1)[0]
