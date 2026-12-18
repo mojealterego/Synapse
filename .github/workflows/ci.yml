@@ -62,4 +62,5 @@ jobs:
         run: |
           npm run typecheck
           npm test
+          node --test apps/web/tests/*.test.mjs
         working-directory: client
