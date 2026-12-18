@@ -15,14 +15,23 @@ class ContractValidationTests(unittest.TestCase):
     def test_committed_contracts_pass(self) -> None:
         self.assertEqual(MODULE.validate(), [])
 
-    def test_command_contract_rejects_unexpected_fields(self) -> None:
+    def test_command_id_matches_v03_compatibility_contract(self) -> None:
+        schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
+        command_id = schema["properties"]["command_id"]
+        self.assertEqual(command_id["minLength"], 8)
+        self.assertEqual(command_id["maxLength"], 80)
+        self.assertEqual(schema["properties"]["expected_version"]["minimum"], 1)
+
+    def test_command_payloads_are_closed_and_discriminated(self) -> None:
+        schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
+        self.assertEqual(set(schema["$defs"]), set(MODULE.EXPECTED_PAYLOAD_DEFS))
+        self.assertEqual(len(schema["allOf"]), 8)
+        for definition in schema["$defs"].values():
+            self.assertIs(definition["additionalProperties"], False)
+
+    def test_command_contract_rejects_unexpected_envelope_fields(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
         self.assertIs(schema["additionalProperties"], False)
-
-    def test_command_contract_has_idempotency_and_version_guards(self) -> None:
-        schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
-        self.assertIn("command_id", schema["required"])
-        self.assertIn("expected_version", schema["required"])
 
     def test_event_contract_has_monotonic_state_version(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "server-event.schema.json")
