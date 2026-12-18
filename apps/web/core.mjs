@@ -101,11 +101,11 @@ export function getDefaultApiBase({
   hostname = "localhost",
   origin = "",
 } = {}) {
+  const capacitorOrigin = isNative || (protocol === "https:" && hostname === "localhost");
   const savedValue = String(saved || "").trim();
-  if (savedValue) return savedValue;
+  if (savedValue && (!capacitorOrigin || savedValue.startsWith("https://"))) return savedValue;
   const configuredNative = String(nativeApiBase || "").trim();
   if (configuredNative) return configuredNative;
-  const capacitorOrigin = isNative || (protocol === "https:" && hostname === "localhost");
   if (capacitorOrigin) return "";
   if (protocol === "https:" && origin && hostname !== "localhost") return origin;
   return "http://localhost:8000";

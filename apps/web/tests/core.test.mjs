@@ -114,3 +114,28 @@ test("local web development may still use loopback HTTP", () => {
     "http://localhost:8000",
   );
 });
+
+
+test("saved loopback HTTP address is ignored in a native WebView", () => {
+  assert.equal(
+    getDefaultApiBase({
+      saved: "http://localhost:8000",
+      isNative: true,
+      protocol: "https:",
+      hostname: "localhost",
+    }),
+    "",
+  );
+});
+
+test("saved HTTPS override remains valid in a native WebView", () => {
+  assert.equal(
+    getDefaultApiBase({
+      saved: "https://api.example.test",
+      isNative: true,
+      protocol: "https:",
+      hostname: "localhost",
+    }),
+    "https://api.example.test",
+  );
+});
