@@ -77,14 +77,14 @@ def add_event(state: dict[str, Any], kind: str, title: str, detail: str) -> None
     state["next_event_id"] += 1
 
 
-def conflict_key(rule: dict[str, Any]) -> tuple[str, int | None]:
+def conflict_key(rule: dict[str, Any]) -> tuple[Any, ...]:
     trigger = rule["trigger"]
     threshold = rule["threshold"] if trigger in (Trigger.ENERGY_ABOVE.value, Trigger.ENERGY_BELOW.value) else None
-    return trigger, threshold
+    return (trigger, threshold, rule.get("source_node_id"), rule.get("target_node_id"))
 
 
 def validate_rule_payload(payload: dict[str, Any], author: dict[str, str], next_id: int) -> dict[str, Any]:
-    allowed = {"name", "trigger", "effect", "threshold", "magnitude", "priority", "cooldown"}
+    allowed = {"name", "trigger", "effect", "threshold", "magnitude", "priority", "cooldown", "source_node_id", "target_node_id"}
     if set(payload) - allowed:
         raise ValidationFailure("Unknown rule fields", details={"fields": sorted(set(payload) - allowed)})
     name = payload.get("name")
@@ -101,6 +101,19 @@ def validate_rule_payload(payload: dict[str, Any], author: dict[str, str], next_
             raise ValidationFailure(f"{key} must be an integer between {low} and {high}")
         return value
 
+    def optional_node_id(key: str) -> int | None:
+        value = payload.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= NODE_LIMIT:
+            raise ValidationFailure(f"{key} must be a positive node ID no greater than {NODE_LIMIT}")
+        return value
+
+    source_node_id = optional_node_id("source_node_id")
+    target_node_id = optional_node_id("target_node_id")
+    if effect == Effect.TRANSFER_NEXT.value and source_node_id is not None and source_node_id == target_node_id:
+        raise ValidationFailure("TRANSFER_NEXT source and target nodes must be different")
+
     return {
         "id": next_id,
         "name": name.strip(),
@@ -110,6 +123,8 @@ def validate_rule_payload(payload: dict[str, Any], author: dict[str, str], next_
         "magnitude": int_field("magnitude", 7, 1, 30),
         "priority": int_field("priority", 3, 1, 5),
         "cooldown": int_field("cooldown", 0, 0, 8),
+        "source_node_id": source_node_id,
+        "target_node_id": target_node_id,
         "last_fired_cycle": None,
         "active": True,
         "author_id": author["id"],
@@ -156,11 +171,21 @@ def run_cycle(state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
 
     before = [node["energy"] for node in next_state["nodes"]]
     nodes = next_state["nodes"]
+    node_indexes = {node["id"]: index for index, node in enumerate(nodes)}
     fired_ids: set[int] = set()
     for rule in winners:
-        source = (phase + rule["id"] + selected_player) % len(nodes)
-        target = (source + 1) % len(nodes)
-        target2 = (source + 2) % len(nodes)
+        automatic_source = (phase + rule["id"] + selected_player) % len(nodes)
+        configured_source = rule.get("source_node_id")
+        configured_target = rule.get("target_node_id")
+        if configured_source is not None and configured_source not in node_indexes:
+            raise ValidationFailure("A rule references a source node that no longer exists")
+        if configured_target is not None and configured_target not in node_indexes:
+            raise ValidationFailure("A rule references a target node that no longer exists")
+        source = node_indexes[configured_source] if configured_source is not None else automatic_source
+        target = node_indexes[configured_target] if configured_target is not None else (source + 1) % len(nodes)
+        if rule["effect"] == Effect.TRANSFER_NEXT.value and source == target:
+            raise ValidationFailure("TRANSFER_NEXT source and target nodes must be different")
+        target2 = (target + 1) % len(nodes)
         energy = nodes[source]["energy"]
         amount = rule["magnitude"]
         effect = rule["effect"]
