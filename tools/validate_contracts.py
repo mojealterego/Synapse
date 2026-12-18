@@ -18,20 +18,13 @@ EXPECTED = {
     "server-event.schema.json": {
         "required": {"protocol_version", "event_id", "type", "state_version", "data"},
         "enum_property": "type",
-        "enum_values": {"STATE", "DISCONNECT", "PING", "PONG", "ERROR", "SNAPSHOT"},
+        "enum_values": {"STATE", "PONG", "ERROR", "SNAPSHOT"},
     },
     "error.schema.json": {
         "required": {"code", "message", "retryable", "correlation_id"},
         "enum_property": None,
         "enum_values": set(),
     },
-}
-EXPECTED_PAYLOAD_DEFS = {
-    "add_rule": {"name", "trigger", "effect"},
-    "rule_reference": {"rule_id"},
-    "empty_payload": set(),
-    "transfer_host": {"player_id"},
-    "reset_scenario": set(),
 }
 
 
@@ -83,10 +76,18 @@ def validate() -> list[str]:
             if properties.get("expected_version", {}).get("minimum") != 1:
                 errors.append("command-envelope.schema.json: expected_version minimum must be 1")
             definitions = schema.get("$defs", {})
-            if set(definitions) != set(EXPECTED_PAYLOAD_DEFS):
+            expected_definitions = {"add_rule", "rule_reference", "empty_payload", "transfer_host", "reset_scenario"}
+            if set(definitions) != expected_definitions:
                 errors.append("command-envelope.schema.json: payload definition set mismatch")
             else:
-                for name, required_fields in EXPECTED_PAYLOAD_DEFS.items():
+                required_by_definition = {
+                    "add_rule": {"name", "trigger", "effect"},
+                    "rule_reference": {"rule_id"},
+                    "empty_payload": set(),
+                    "transfer_host": {"player_id"},
+                    "reset_scenario": set(),
+                }
+                for name, required_fields in required_by_definition.items():
                     definition = definitions[name]
                     if definition.get("type") != "object" or definition.get("additionalProperties") is not False:
                         errors.append(f"command-envelope.schema.json: {name} must be a closed object")
@@ -106,6 +107,23 @@ def validate() -> list[str]:
                         errors.append(f"command-envelope.schema.json: {discriminator} payload is not schema-bound")
             if command_types != rules["enum_values"]:
                 errors.append("command-envelope.schema.json: every command must have exactly one payload condition")
+        elif filename == "server-event.schema.json":
+            if properties.get("protocol_version", {}).get("const") != 1:
+                errors.append("server-event.schema.json: protocol_version must be fixed to 1")
+            if properties.get("event_id", {}).get("format") != "uuid":
+                errors.append("server-event.schema.json: event_id must be a UUID")
+            if properties.get("state_version", {}).get("minimum") != 0:
+                errors.append("server-event.schema.json: state_version must be non-negative")
+            event_types = set()
+            for condition in schema.get("allOf", []):
+                discriminator = condition.get("if", {}).get("properties", {}).get("type", {}).get("const")
+                if discriminator:
+                    event_types.add(discriminator)
+                    data_schema = condition.get("then", {}).get("properties", {}).get("data", {})
+                    if data_schema.get("type") != "object":
+                        errors.append(f"server-event.schema.json: {discriminator} must have object data")
+            if event_types != rules["enum_values"]:
+                errors.append("server-event.schema.json: every event type must have a data contract")
     return errors
 
 

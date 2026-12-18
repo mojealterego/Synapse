@@ -32,10 +32,11 @@ class ContractValidationTests(unittest.TestCase):
         self.assertEqual(properties["target_node_id"]["maximum"], 8)
         self.assertNotIn("source_node_id", schema["$defs"]["add_rule"]["required"])
 
-    def test_event_contract_has_monotonic_state_version(self) -> None:
+    def test_event_contract_matches_versioned_websocket_envelope(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "server-event.schema.json")
-        self.assertIn("state_version", schema["required"])
-        self.assertGreaterEqual(schema["properties"]["state_version"]["minimum"], 0)
+        self.assertEqual(set(schema["required"]), {"protocol_version", "event_id", "type", "state_version", "data"})
+        self.assertEqual(set(schema["properties"]["type"]["enum"]), {"STATE", "PONG", "ERROR", "SNAPSHOT"})
+        self.assertEqual(schema["properties"]["protocol_version"]["const"], 1)
 
     def test_error_contract_is_safe_and_machine_readable(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "error.schema.json")

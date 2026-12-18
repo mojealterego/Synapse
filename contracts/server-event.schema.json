@@ -1,15 +1,164 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:synapse:contracts:server-event:v1",
-  "title": "SYNAPSE server event",
+  "title": "SYNAPSE versioned WebSocket event",
   "type": "object",
   "additionalProperties": false,
-  "required": ["protocol_version", "event_id", "type", "state_version", "data"],
+  "required": [
+    "protocol_version",
+    "event_id",
+    "type",
+    "state_version",
+    "data"
+  ],
   "properties": {
-    "protocol_version": { "type": "integer", "minimum": 1 },
-    "event_id": { "type": "string", "format": "uuid", "minLength": 36, "maxLength": 36 },
-    "type": { "type": "string", "enum": ["STATE", "DISCONNECT", "PING", "PONG", "ERROR", "SNAPSHOT"] },
-    "state_version": { "type": "integer", "minimum": 0 },
-    "data": { "type": "object" }
-  }
+    "protocol_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "STATE",
+        "PONG",
+        "ERROR",
+        "SNAPSHOT"
+      ]
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "STATE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "state",
+              "private_view"
+            ],
+            "properties": {
+              "state": {
+                "type": "object"
+              },
+              "private_view": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "SNAPSHOT"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "state",
+              "private_view"
+            ],
+            "properties": {
+              "state": {
+                "type": "object"
+              },
+              "private_view": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "PONG"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "maxProperties": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ERROR"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
 }
