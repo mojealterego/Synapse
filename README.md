@@ -30,6 +30,7 @@ The world contains nodes with energy values from 0 to 100. Players author rules 
 - Clean Architecture: domain rules are independent from FastAPI, SQLAlchemy, Redis and UI.
 - Durable idempotency receipts and optimistic state versions prevent duplicate or stale writes.
 - Offline-first command queue preserves intent and the same command ID across retries; tokens are never stored in the queue.
+- Public match score is server-derived: +10 for a committed law, +3 for advancing the active turn, +10 team-victory bonus, and +5 for a completed private mission. Mission contents remain private; the bonus is revealed only in final results.
 - REST and WebSocket return per-player projections, never the raw aggregate.
 - Explicit UI states: `Idle`, `Loading`, `Success`, `Empty`, `Offline`, `Conflict`, `Error`.
 - Secret-redacted structured logs, rate limits, bounded input and privacy-aware telemetry.

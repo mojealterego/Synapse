@@ -30,7 +30,19 @@ Konflikt powstaje dla praw o tym samym triggerze, progu i tej samej parze węzł
 Serwer odrzuca efekt spoza zestawu operatora; UI nie jest granicą bezpieczeństwa.
 
 ## Prywatne misje
-Gracz otrzymuje misję typu NODE_ENERGY: określony węzeł ma osiągnąć co najmniej lub co najwyżej zadany próg. Misja ma prywatny stan ukończenia i wynik osobisty. Nie zakładamy, że misje są antagonistyczne ani że istnieje ranking graczy, dopóki reguły punktacji tego nie definiują.
+Gracz otrzymuje misję typu NODE_ENERGY: określony węzeł ma osiągnąć co najmniej lub co najwyżej zadany próg. Misja ma prywatny stan ukończenia i wynik osobisty. Jej treść oraz stan wykonania nie są publikowane w trakcie meczu. Po zakończeniu scenariusza ranking ujawnia wyłącznie przyznaną premię misji, bez jej opisu.
+
+## Punktacja i wyniki
+
+- Ustanowienie poprawnego prawa: **+10 punktów wkładu** dla autora.
+- Wykonanie cyklu: **+3 punkty** dla gracza, którego tura była aktywna.
+- Wspólne zwycięstwo scenariusza: **+10 punktów** dla każdego uczestnika.
+- Ukończenie prywatnej misji: **+5 punktów bonusowych** dla danego gracza.
+- Punkty i zdarzenia są zatwierdzane przez serwer w tej samej transakcji co zmiana stanu. Ponowienie tej samej komendy nie nalicza punktów drugi raz.
+- Tabela wyników jest publikowana dopiero po stanie `WON` lub `LOST`. Pokazuje sumę, wkład w prawa, cykle i premię misji; nie ujawnia treści misji.
+- Rewanż rozpoczyna nową punktację i zachowuje uczestników oraz przydzielonych operatorów.
+
+Remis rozstrzygany jest kolejno przez sumę punktów, liczbę ustanowionych praw, liczbę prowadzonych cykli, a na końcu stabilny identyfikator gracza.
 
 ## Scenariusze i warunki zwycięstwa
 
