@@ -939,25 +939,68 @@ async function copyText(value, successMessage) {
 }
 
 async function leaveSession() {
-  if (!confirm("Wylogować się z tej sesji?")) return;
-  let revoked = false;
-  if (navigator.onLine) {
-    try {
-      await api(`/v1/sessions/${encodeURIComponent(state.credentials.sessionId)}/logout`, { method: "POST" });
-      revoked = true;
-    } catch (error) {
-      revoked = error.status === 401;
-    }
+  if (!state.credentials || !state.snapshot) return;
+  if (!navigator.onLine) {
+    toast("Aby opuścić pokój i zwolnić miejsce, połącz się z internetem.", "warning");
+    return;
   }
-  closeSocket();
-  state.credentials = null;
-  state.snapshot = null;
-  state.privateView = null;
-  renderLobby();
-  toast(
-    revoked ? "Token został unieważniony na serwerze." : "Wylogowano lokalnie. Bez sieci token pozostaje ważny do wygaśnięcia.",
-    revoked ? "success" : "warning",
-  );
+
+  const me = currentPlayer();
+  const participants = state.snapshot.state.players || [];
+  const otherPlayers = participants.filter((player) => player.id !== state.credentials.playerId);
+  const sessionId = state.credentials.sessionId;
+
+  if (me?.role === "HOST" && otherPlayers.length > 0) {
+    toast("Host nie może opuścić pokoju, pozostawiając graczy bez zarządzającego. Najpierw przekaż hosta innemu uczestnikowi.", "warning");
+    return;
+  }
+
+  if (me?.role === "HOST") {
+    if (!confirm("Jesteś ostatnim graczem i hostem. Zamknąć pokój dla wszystkich i zakończyć sesję?")) return;
+    try {
+      if (state.snapshot.state.game_status !== "CLOSED") {
+        const closed = await api(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`, {
+          method: "POST",
+          body: {
+            command_id: createCommandId(),
+            expected_version: state.snapshot.version,
+            type: "CLOSE_SESSION",
+            payload: {},
+          },
+        });
+        applySnapshot(closed);
+      }
+      await api(`/v1/sessions/${encodeURIComponent(sessionId)}/logout`, { method: "POST" });
+      localStorage.removeItem(queueKey());
+      closeSocket();
+      state.credentials = null;
+      state.snapshot = null;
+      state.privateView = null;
+      renderLobby();
+      toast("Pokój został zamknięty, a token hosta unieważniony.", "success");
+    } catch (error) {
+      toast(`Nie udało się bezpiecznie zamknąć sesji: ${error.message}`, "error");
+    }
+    return;
+  }
+
+  const pending = readQueue().length;
+  const warning = pending
+    ? ` Oczekujące komendy (${pending}) zostaną usunięte z tego urządzenia.`
+    : "";
+  if (!confirm("Opuścić pokój? Twoje miejsce i prywatna misja zostaną usunięte." + warning)) return;
+  try {
+    await api(`/v1/sessions/${encodeURIComponent(sessionId)}/leave`, { method: "POST" });
+    localStorage.removeItem(queueKey());
+    closeSocket();
+    state.credentials = null;
+    state.snapshot = null;
+    state.privateView = null;
+    renderLobby();
+    toast("Opuściłeś pokój. Miejsce i prywatne dane zostały usunięte.", "success");
+  } catch (error) {
+    toast(`Nie udało się opuścić pokoju: ${error.message}`, "error");
+  }
 }
 
 function updateRuleNodeFields() {
