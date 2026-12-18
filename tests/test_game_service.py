@@ -98,7 +98,8 @@ def test_host_can_transfer_ownership_atomically(service):
     )
     assert not duplicate
     assert [player["role"] for player in result["state"]["players"]] == ["PLAYER", "HOST"]
-    assert service.repository.authenticate_player(host["session_id"], host["player_id"], "not-the-token") if False else True
+    persisted = service.repository.get_session_by_id(host["session_id"])
+    assert [player["role"] for player in persisted["state"]["players"]] == ["PLAYER", "HOST"]
 
 
 def test_refresh_rotates_access_and_refresh_tokens(service):
@@ -236,3 +237,74 @@ def test_rule_service_rejects_same_transfer_source_and_target(service):
                 "target_node_id": 1,
             },
         )
+
+
+def test_public_match_results_include_contributions_without_revealing_missions(service):
+    host = service.create_session("Host", "HARMONY")
+    stored = service.repository.get_session_by_id(host["session_id"])
+    stored["state"]["nodes"] = [
+        {**node, "energy": 52}
+        for node in stored["state"]["nodes"]
+    ]
+    stored["state"]["private_fragments"][host["player_id"]]["mission"] = {
+        "type": "NODE_ENERGY",
+        "node_id": 1,
+        "comparison": "AT_LEAST",
+        "threshold": 50,
+        "completed": False,
+    }
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(stored["state"]), host["session_id"]),
+        )
+
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    result, duplicate = service.command(
+        session_id=host["session_id"],
+        player=player,
+        command_id="score-final-win-0001",
+        expected_version=1,
+        command_type="RUN_CYCLE",
+        payload={},
+    )
+
+    assert duplicate is False
+    assert result["state"]["game_status"] == "WON"
+    assert result["state"]["players"][0]["stats"]["cycles_advanced"] == 1
+    assert result["state"]["results"] == [{
+        "player_id": host["player_id"],
+        "display_name": "Host",
+        "score": 18,
+        "rules_created": 0,
+        "cycles_advanced": 1,
+        "mission_bonus": 5,
+        "team_victory_bonus": 10,
+        "rank": 1,
+    }]
+    assert "private_fragments" not in result["state"]
+    assert "mission" not in result["state"]["results"][0]
+    assert result["private_view"]["mission"]["completed"] is True
+
+
+def test_new_player_stats_are_initialized_and_reset_starts_fresh_match(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    assert host["state"]["players"][0]["stats"] == {
+        "score": 0, "rules_created": 0, "cycles_advanced": 0,
+    }
+    assert guest["state"]["players"][1]["stats"] == {
+        "score": 0, "rules_created": 0, "cycles_advanced": 0,
+    }
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    result, duplicate = service.command(
+        session_id=host["session_id"],
+        player=player,
+        command_id="score-reset-match-001",
+        expected_version=guest["version"],
+        command_type="RESET_SCENARIO",
+        payload={"scenario_id": "SURGE"},
+    )
+    assert duplicate is False
+    assert result["state"]["results"] is None
+    assert all(p["stats"] == {"score": 0, "rules_created": 0, "cycles_advanced": 0} for p in result["state"]["players"])
