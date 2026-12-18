@@ -78,6 +78,8 @@ const state = {
   hapticsEnabled: loadPreference("synapse.haptics", true),
   audioContext: null,
   secureVaultPromise: null,
+  nativeAppModulePromise: null,
+  nativeHapticsPromise: null,
   backGuardActive: false,
 };
 
@@ -130,6 +132,35 @@ async function getNativeSecureVault() {
       .catch(() => null);
   }
   return state.secureVaultPromise;
+}
+
+async function getNativeAppPlugin() {
+  if (!isNativeApp()) return null;
+  if (!state.nativeAppModulePromise) {
+    state.nativeAppModulePromise = import("./vendor/capacitor-app/index.js")
+      .then(({ App }) => App)
+      .catch(() => null);
+  }
+  return state.nativeAppModulePromise;
+}
+
+async function getNativeHapticsPlugin() {
+  if (!isNativeApp()) return null;
+  if (!state.nativeHapticsPromise) {
+    state.nativeHapticsPromise = import("./vendor/capacitor-haptics/index.js")
+      .then(({ Haptics }) => Haptics)
+      .catch(() => null);
+  }
+  return state.nativeHapticsPromise;
+}
+
+async function registerNativeBackButton() {
+  const appPlugin = await getNativeAppPlugin();
+  if (!appPlugin) return;
+  await appPlugin.addListener("backButton", () => {
+    if (state.credentials) void handleGameBackNavigation();
+    else void appPlugin.exitApp();
+  });
 }
 
 async function persistNativeSession() {
@@ -1233,9 +1264,26 @@ function playFeedback(kind = "success") {
       }
     } catch { /* Audio never blocks gameplay. */ }
   }
-  if (state.hapticsEnabled && typeof navigator.vibrate === "function") {
-    const pattern = kind === "error" ? [35, 40, 35] : kind === "cycle" ? [18, 30, 18] : kind === "win" ? [40, 40, 80] : 18;
-    try { navigator.vibrate(pattern); } catch { /* Haptics are optional. */ }
+  if (state.hapticsEnabled) {
+    const fallbackPattern = kind === "error" ? [35, 40, 35] : kind === "cycle" ? [18, 30, 18] : kind === "win" ? [40, 40, 80] : 18;
+    if (isNativeApp()) {
+      void getNativeHapticsPlugin().then(async (haptics) => {
+        if (!haptics) {
+          if (typeof navigator.vibrate === "function") navigator.vibrate(fallbackPattern);
+          return;
+        }
+        try {
+          if (kind === "error") await haptics.notification({ type: "ERROR" });
+          else if (kind === "win") await haptics.notification({ type: "SUCCESS" });
+          else if (kind === "cycle") await haptics.impact({ style: "MEDIUM" });
+          else await haptics.impact({ style: "LIGHT" });
+        } catch {
+          if (typeof navigator.vibrate === "function") navigator.vibrate(fallbackPattern);
+        }
+      });
+    } else if (typeof navigator.vibrate === "function") {
+      try { navigator.vibrate(fallbackPattern); } catch { /* Haptics are optional. */ }
+    }
   }
 }
 
@@ -1324,6 +1372,7 @@ async function handleRootAction(button) {
       persistApiBase();
       toast("Adres API zapisany.", "success");
       if (!state.credentials) void restoreNativeSession();
+void registerNativeBackButton();
     } catch (error) {
       showLobbyError(error.message);
     }

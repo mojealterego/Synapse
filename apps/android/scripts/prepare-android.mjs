@@ -13,7 +13,12 @@ const nativeTemplate = resolve(projectRoot, "native/android/app/src/main/java/co
 const nativeTarget = resolve(androidProject, "app/src/main/java/com/synapse/game");
 const manifestPath = resolve(androidProject, "app/src/main/AndroidManifest.xml");
 const capacitorCore = resolve(projectRoot, "node_modules/@capacitor/core/dist/esm");
-const webVendor = resolve(webRoot, "vendor/capacitor-core");
+const capacitorApp = resolve(projectRoot, "node_modules/@capacitor/app/dist/esm");
+const capacitorHaptics = resolve(projectRoot, "node_modules/@capacitor/haptics/dist/esm");
+const webVendorRoot = resolve(webRoot, "vendor");
+const webVendorCore = resolve(webVendorRoot, "capacitor-core");
+const webVendorApp = resolve(webVendorRoot, "capacitor-app");
+const webVendorHaptics = resolve(webVendorRoot, "capacitor-haptics");
 
 function run(args) {
   const executable = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -37,8 +42,8 @@ if (!existsSync(resolve(webRoot, "index.html"))) {
 if (!existsSync(nativeTemplate)) {
   throw new Error("Native Android plugin source is missing.");
 }
-if (!existsSync(capacitorCore)) {
-  throw new Error("Capacitor Core ESM runtime is missing from node_modules.");
+if (!existsSync(capacitorCore) || !existsSync(capacitorApp) || !existsSync(capacitorHaptics)) {
+  throw new Error("Capacitor Core, App or Haptics ESM runtime is missing from node_modules.");
 }
 
 try {
@@ -51,11 +56,13 @@ try {
   await hardenManifestFile(manifestPath);
 
   // The Android build receives the pinned Capacitor ESM runtime as a local-only vendor asset.
-  await mkdir(dirname(webVendor), { recursive: true });
-  await cp(capacitorCore, webVendor, { recursive: true, force: true });
+  await mkdir(webVendorRoot, { recursive: true });
+  await cp(capacitorCore, webVendorCore, { recursive: true, force: true });
+  await cp(capacitorApp, webVendorApp, { recursive: true, force: true });
+  await cp(capacitorHaptics, webVendorHaptics, { recursive: true, force: true });
   run(["sync", "android"]);
 } finally {
-  await rm(webVendor, { recursive: true, force: true });
+  await rm(webVendorRoot, { recursive: true, force: true });
   await writeFile(
     webConfig,
     '/* No default API host. The game lobby asks for the production HTTPS origin. */\nwindow.SYNAPSE_API_BASE = "";\n',

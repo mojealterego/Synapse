@@ -7,7 +7,7 @@ This directory contains a Capacitor 9.2.0 Android wrapper around the production 
 - Node.js 24+
 - JDK 21
 - Android SDK Platform 37 and Android Build Tools 37
-- Capacitor 9.2.0 (pinned in package.json)
+- Capacitor 9.2.0 (pinned in package.json), including the App and Haptics native plugins
 - Android Studio 2026.1.4 or newer for interactive native development
 
 ## Local debug build
