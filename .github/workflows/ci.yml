@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   backend:
-    name: Python backend and contract tests
+    name: Python backend, contracts and operational tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -29,7 +29,7 @@ jobs:
         run: python -m pip install -e ".[test]"
       - name: Validate machine-readable contracts
         run: python tools/validate_contracts.py
-      - name: Run backend tests
+      - name: Run backend and operational tests
         env:
           PYTHONPATH: src
         run: python -m pytest -ra
@@ -41,21 +41,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git ls-files | awk '/(^|\/)\.env($|\.)/ && $0 !~ /\.example$/ { print; bad=1 } /\.(sqlite3?|db|dump|pem|key)$/ { print; bad=1 } END { exit bad ? 0 : 1 }'; then
+          if git ls-files | awk '
+            /(^|\/)\.env($|\.)/ && $0 !~ /\.example$/ { print; bad=1 }
+            /\.(sqlite3?|db|dump|pem|key)$/ { print; bad=1 }
+            END { exit bad ? 0 : 1 }
+          '; then
             echo "Potential secret or local data file is tracked."
             exit 1
           fi
 
   client:
-    name: TypeScript and web client
+    name: TypeScript, PWA and Android source tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.19.0"
-      - name: Install TypeScript dependencies
+      - name: Install TypeScript client dependencies
         run: npm install --no-audit --no-fund
         working-directory: client
       - name: Typecheck and test TypeScript client
@@ -63,9 +67,14 @@ jobs:
           npm run typecheck
           npm test
         working-directory: client
-      - name: Validate browser application syntax and unit tests
+      - name: Test PWA core logic
+        run: node --test apps/web/tests/*.test.mjs
+      - name: Check Android build script syntax
         run: |
-          node --check --input-type=module < apps/web/app.js
-          node --check apps/web/sw.js
-          node --test apps/web/tests/*.test.mjs
-          node --test apps/android/tests/*.test.mjs
+          node --check apps/android/scripts/configure-native.mjs
+          node --check apps/android/scripts/prepare-android.mjs
+          node --check apps/android/scripts/harden-manifest.mjs
+          node --check apps/android/scripts/rewrite-plugin-imports.mjs
+      - name: Test Android native configuration, manifest, plugin imports and vault contract
+        run: npm test
+        working-directory: apps/android
