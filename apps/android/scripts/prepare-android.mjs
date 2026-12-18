@@ -4,6 +4,7 @@ import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hardenManifestFile } from "./harden-manifest.mjs";
+import { rewriteCapacitorCoreImports } from "./rewrite-plugin-imports.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const androidProject = resolve(projectRoot, "android");
@@ -60,6 +61,9 @@ try {
   await cp(capacitorCore, webVendorCore, { recursive: true, force: true });
   await cp(capacitorApp, webVendorApp, { recursive: true, force: true });
   await cp(capacitorHaptics, webVendorHaptics, { recursive: true, force: true });
+  const coreIndex = resolve(webVendorCore, "index.js");
+  await rewriteCapacitorCoreImports(webVendorApp, coreIndex);
+  await rewriteCapacitorCoreImports(webVendorHaptics, coreIndex);
   run(["sync", "android"]);
 } finally {
   await rm(webVendorRoot, { recursive: true, force: true });
