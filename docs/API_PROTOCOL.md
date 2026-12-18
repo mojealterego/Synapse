@@ -6,6 +6,10 @@ Komenda zawiera `command_id` (8–80 znaków z allowlisty), `expected_version` (
 
 Komendy `ADD_RULE` mogą opcjonalnie zawierać `source_node_id` i `target_node_id`. Każdy identyfikator musi wskazywać istniejący węzeł sesji. Dla `TRANSFER_NEXT` węzły źródłowy i docelowy muszą być różne. Konflikt praw zależy od triggera, progu i wybranej pary końców; prawa kierowane do różnych części sieci mogą być wykonywane w tym samym cyklu.
 
+## Opuszczanie pokoju
+
+`POST /v1/sessions/{session_id}/leave` usuwa uwierzytelnionego gracza z pokoju. Operacja jest atomowa: usuwa wpis gracza, prywatny operator/misję, tokeny i receipts idempotencji; aktualizuje indeks tury, wersję sesji i ranking, jeśli mecz był już zakończony. Aktywne połączenie WebSocket jest zamykane, a pozostali uczestnicy otrzymują nowy stan. Host nie może użyć tej operacji, dopóki nie przekaże hostowania albo nie zamknie pokoju. Operacja wymaga aktywnego połączenia i nie jest kolejkowana offline.
+
 ## WebSocket
 
 Każdy event serwera używa koperty:

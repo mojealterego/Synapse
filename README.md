@@ -32,6 +32,7 @@ The world contains nodes with energy values from 0 to 100. Players author rules 
 - Offline-first command queue preserves intent and the same command ID across retries; tokens are never stored in the queue.
 - Public match score is server-derived: +10 for a committed law, +3 for advancing the active turn, +10 team-victory bonus, and +5 for a completed private mission. Mission contents remain private; the bonus is revealed only in final results.
 - REST and WebSocket return per-player projections, never the raw aggregate.
+- Leaving a room is an authenticated atomic operation: the seat, private mission, credentials and idempotency receipts are removed; the host must hand over ownership or close the room.
 - Explicit UI states: `Idle`, `Loading`, `Success`, `Empty`, `Offline`, `Conflict`, `Error`.
 - Secret-redacted structured logs, rate limits, bounded input and privacy-aware telemetry.
 - Quality is evidenced by tests and measurements, not by a “AAA” label.

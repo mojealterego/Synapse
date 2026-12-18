@@ -338,12 +338,9 @@ def test_leave_session_removes_player_private_data_and_adjusts_turn(service):
 
 def test_host_cannot_leave_while_other_players_remain(service):
     host = service.create_session("Host", "HARMONY")
-    service.join_session(host["room_code"], "Guest")
-    from synapse_server.errors import Forbidden
+    guest = service.join_session(host["room_code"], "Guest")
     with pytest.raises(Forbidden):
         service.leave_session(host["session_id"], host["player_id"])
     current = service.repository.get_session_by_id(host["session_id"])
-    assert [player["id"] for player in current["state"]["players"]] == [
-        host["player_id"],
-        current["state"]["players"][1]["id"],
-    ]
+    assert [player["id"] for player in current["state"]["players"]] == [host["player_id"], guest["player_id"]]
+    assert [player["role"] for player in current["state"]["players"]] == ["HOST", "PLAYER"]
