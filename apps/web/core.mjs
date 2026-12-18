@@ -5,9 +5,9 @@ export const COMMAND_TYPES = Object.freeze([
 
 const SAFE_ID = /^[A-Za-z0-9._:-]{8,80}$/;
 
-export function normalizeApiBase(value) {
+export function normalizeApiBase(value, { allowLocalHttp = true } = {}) {
   const url = new URL(String(value).trim());
-  const localHttp = url.protocol === "http:" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+  const localHttp = allowLocalHttp && url.protocol === "http:" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
   if (url.protocol !== "https:" && !localHttp) {
     throw new TypeError("Adres API musi używać HTTPS (HTTP jest dozwolone tylko lokalnie).");
   }

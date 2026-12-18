@@ -95,3 +95,22 @@ test("hosted PWA uses same-origin HTTPS and local development uses localhost API
   );
   assert.equal(getDefaultApiBase({ protocol: "http:", hostname: "localhost", origin: "http://localhost:5173" }), "http://localhost:8000");
 });
+
+
+test("native API configuration never permits loopback HTTP", () => {
+  assert.throws(
+    () => normalizeApiBase("http://localhost:8000", { allowLocalHttp: false }),
+    /HTTPS/,
+  );
+  assert.equal(
+    normalizeApiBase("https://localhost", { allowLocalHttp: false }),
+    "https://localhost",
+  );
+});
+
+test("local web development may still use loopback HTTP", () => {
+  assert.equal(
+    normalizeApiBase("http://localhost:8000", { allowLocalHttp: true }),
+    "http://localhost:8000",
+  );
+});

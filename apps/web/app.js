@@ -186,7 +186,7 @@ async function restoreNativeSession() {
   catch { await clearNativeSession(); return false; }
   if (!saved?.exists || typeof saved.sessionId !== "string" || typeof saved.refreshToken !== "string") return false;
   try {
-    state.apiBase = normalizeApiBase(state.apiBase);
+    state.apiBase = normalizeApiBase(state.apiBase, { allowLocalHttp: !isNativeApp() });
     const response = await api(`/v1/sessions/${encodeURIComponent(saved.sessionId)}/refresh`, {
       method: "POST", authenticated: false, body: { refresh_token: saved.refreshToken },
     });
@@ -1365,7 +1365,7 @@ async function recoverSession(sessionId, refreshToken) {
   try {
     if (!/^[A-Za-z0-9._:-]{8,80}$/.test(sessionId)) throw new Error("Nieprawidłowy identyfikator sesji.");
     if (refreshToken.length < 40 || refreshToken.length > 256) throw new Error("Nieprawidłowy klucz odzyskiwania.");
-    state.apiBase = normalizeApiBase(root.querySelector("#api-base").value);
+    state.apiBase = normalizeApiBase(root.querySelector("#api-base").value, { allowLocalHttp: !isNativeApp() });
     persistApiBase();
     const response = await api(`/v1/sessions/${encodeURIComponent(sessionId)}/refresh`, {
       method: "POST",
