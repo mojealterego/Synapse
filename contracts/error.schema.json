@@ -40,6 +40,11 @@
           "type": "object"
         }
       }
+    },
+    "details": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Optional safe validation or version-conflict details."
     }
   }
 }
