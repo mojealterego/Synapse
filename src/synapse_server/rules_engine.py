@@ -184,7 +184,10 @@ def run_cycle(state: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         source = node_indexes[configured_source] if configured_source is not None else automatic_source
         target = node_indexes[configured_target] if configured_target is not None else (source + 1) % len(nodes)
         if rule["effect"] == Effect.TRANSFER_NEXT.value and source == target:
-            raise ValidationFailure("TRANSFER_NEXT source and target nodes must be different")
+            if configured_source is None and configured_target is not None:
+                source = (source + 1) % len(nodes)
+            else:
+                raise ValidationFailure("TRANSFER_NEXT source and target nodes must be different")
         target2 = (target + 1) % len(nodes)
         energy = nodes[source]["energy"]
         amount = rule["magnitude"]
