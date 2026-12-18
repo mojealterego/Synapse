@@ -132,6 +132,13 @@ class SynapseService:
                 if len(state["rules"]) >= RULE_LIMIT:
                     raise ValidationFailure("Session reached the 24-rule limit")
                 rule = validate_rule_payload(payload, player, max((r["id"] for r in state["rules"]), default=0) + 1)
+                valid_node_ids = {node["id"] for node in state["nodes"]}
+                for field in ("source_node_id", "target_node_id"):
+                    node_id = rule.get(field)
+                    if node_id is not None and node_id not in valid_node_ids:
+                        raise ValidationFailure(f"{field} references a node that does not exist")
+                if rule["effect"] == "TRANSFER_NEXT" and rule.get("source_node_id") is not None and rule.get("source_node_id") == rule.get("target_node_id"):
+                    raise ValidationFailure("TRANSFER_NEXT source and target nodes must be different")
                 fragment = state.get("private_fragments", {}).get(player["id"], {})
                 operator = fragment.get("operator") if isinstance(fragment, dict) else None
                 if rule["effect"] not in OPERATOR_EFFECTS.get(operator, frozenset()):
