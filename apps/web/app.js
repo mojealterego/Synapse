@@ -77,6 +77,8 @@ const state = {
   soundEnabled: loadPreference("synapse.sound", true),
   hapticsEnabled: loadPreference("synapse.haptics", true),
   audioContext: null,
+  secureVaultPromise: null,
+  backGuardActive: false,
 };
 
 function loadPreference(key, fallback) {
@@ -113,6 +115,87 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character]);
+}
+
+function isNativeApp() {
+  return Boolean(window.Capacitor?.isNativePlatform?.())
+    || (window.location.protocol === "https:" && window.location.hostname === "localhost");
+}
+
+async function getNativeSecureVault() {
+  if (!isNativeApp()) return null;
+  if (!state.secureVaultPromise) {
+    state.secureVaultPromise = import("./vendor/capacitor-core/index.js")
+      .then(({ registerPlugin }) => registerPlugin("SecureVault"))
+      .catch(() => null);
+  }
+  return state.secureVaultPromise;
+}
+
+async function persistNativeSession() {
+  const vault = await getNativeSecureVault();
+  if (!vault || !state.credentials?.refreshToken) return false;
+  await vault.saveSession({ sessionId: state.credentials.sessionId, refreshToken: state.credentials.refreshToken });
+  return true;
+}
+
+async function clearNativeSession() {
+  const vault = await getNativeSecureVault();
+  if (!vault) return false;
+  try { await vault.clearSession(); return true; }
+  catch { return false; }
+}
+
+async function restoreNativeSession() {
+  if (!isNativeApp() || !state.apiBase) return false;
+  const vault = await getNativeSecureVault();
+  if (!vault) return false;
+  let saved;
+  try { saved = await vault.loadSession(); }
+  catch { await clearNativeSession(); return false; }
+  if (!saved?.exists || typeof saved.sessionId !== "string" || typeof saved.refreshToken !== "string") return false;
+  try {
+    state.apiBase = normalizeApiBase(state.apiBase);
+    const response = await api(`/v1/sessions/${encodeURIComponent(saved.sessionId)}/refresh`, {
+      method: "POST", authenticated: false, body: { refresh_token: saved.refreshToken },
+    });
+    enterSession(response);
+    toast("Odzyskano poprzednią sesję z Android Keystore.", "success");
+    return true;
+  } catch (error) {
+    if ([401, 404, 410].includes(error.status)) {
+      await clearNativeSession();
+      toast("Zapisana sesja wygasła lub pokój już nie istnieje. Zaloguj się ponownie.", "warning");
+    } else {
+      toast(`Nie można odtworzyć poprzedniej sesji: ${error.message}`, "warning");
+    }
+    return false;
+  }
+}
+
+function armGameBackGuard() {
+  if (state.backGuardActive) return;
+  state.backGuardActive = true;
+  window.history.pushState({ synapseGameGuard: true }, "", window.location.href);
+}
+
+async function handleGameBackNavigation() {
+  if (!state.credentials) return;
+  window.history.pushState({ synapseGameGuard: true }, "", window.location.href);
+  if (dialog?.open) { dialog.close(); return; }
+  await leaveSession();
+}
+
+async function resumeActiveSession() {
+  if (!state.credentials || !navigator.onLine || document.visibilityState === "hidden") return;
+  try {
+    if (!state.socket || state.socket.readyState >= WebSocket.CLOSING) connectSocket();
+    if (readQueue().length) await flushQueue();
+    else await refreshSnapshot();
+  } catch (error) {
+    if (error.status === 401) await refreshCredentials();
+    else setStatus("offline");
+  }
 }
 
 function toast(message, kind = "info") {
@@ -368,8 +451,12 @@ function enterSession(response) {
   state.privateView = response.private_view;
   state.selectedNode = response.state.nodes?.[0]?.id ?? null;
   renderGame();
+  armGameBackGuard();
   connectSocket();
   if (navigator.onLine && readQueue().length) flushQueue();
+  void persistNativeSession().catch(() => {
+    toast("Android nie mógł zapisać klucza odzyskiwania w Keystore. Skopiuj go z panelu operatora.", "warning");
+  });
 }
 
 function scenarioProgress(gameState) {
@@ -924,6 +1011,7 @@ async function refreshCredentials() {
       state: result.state,
     };
     state.privateView = result.private_view;
+    await persistNativeSession().catch(() => false);
     closeSocket();
     renderGame();
     connectSocket();
@@ -1233,6 +1321,7 @@ async function handleRootAction(button) {
       state.apiBase = normalizeApiBase(root.querySelector("#api-base").value);
       persistApiBase();
       toast("Adres API zapisany.", "success");
+      if (!state.credentials) void restoreNativeSession();
     } catch (error) {
       showLobbyError(error.message);
     }
@@ -1326,6 +1415,18 @@ function bindRootEvents() {
   });
 }
 
+function bindNativeLifecycle() {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void resumeActiveSession();
+  });
+  window.addEventListener("pageshow", () => {
+    if (document.visibilityState === "visible") void resumeActiveSession();
+  });
+  window.addEventListener("popstate", () => {
+    if (state.credentials) void handleGameBackNavigation();
+  });
+}
+
 function bindNetworkStatus() {
   window.addEventListener("online", () => {
     if (!state.credentials) return;
@@ -1354,4 +1455,6 @@ bindRootEvents();
 bindTutorialEvents();
 bindRuleDialog();
 bindNetworkStatus();
+bindNativeLifecycle();
 renderLobby();
+void restoreNativeSession();
