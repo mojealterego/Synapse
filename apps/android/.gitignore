@@ -1,0 +1,10 @@
+android/
+node_modules/
+*.jks
+*.keystore
+*.pem
+*.p12
+*.mobileprovision
+.env
+.env.*
+!.env.example

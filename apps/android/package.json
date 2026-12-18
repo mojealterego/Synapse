@@ -1,0 +1,20 @@
+{
+  "name": "synapse-android",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Native Android shell for the SYNAPSE multiplayer game",
+  "scripts": {
+    "configure": "node scripts/configure-native.mjs",
+    "android:prepare": "node scripts/prepare-android.mjs",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android",
+    "android:build:debug": "npm run configure && npm run android:prepare && cd android && ./gradlew --no-daemon assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}
