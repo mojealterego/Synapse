@@ -1,0 +1,38 @@
+name: SYNAPSE Quality Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: synapse-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contract and repository integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Validate machine-readable contracts
+        run: python tools/validate_contracts.py
+      - name: Run standard-library tests
+        run: python -m unittest discover -s tests -v
+      - name: Reject committed secrets and local databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '(^|/)(\.env($|\.)|.*\.(sqlite3?|db|dump|pem|key)$)'; then
+            echo "Potential secret or local data file is tracked."
+            exit 1
+          fi

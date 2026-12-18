@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:synapse:contracts:command-envelope:v1",
+  "title": "SYNAPSE command envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol_version", "command_id", "expected_version", "type", "payload"],
+  "properties": {
+    "protocol_version": { "type": "integer", "minimum": 1 },
+    "command_id": { "type": "string", "format": "uuid", "minLength": 36, "maxLength": 36 },
+    "expected_version": { "type": "integer", "minimum": 0 },
+    "type": {
+      "type": "string",
+      "enum": ["ADD_RULE", "TOGGLE_RULE", "DELETE_RULE", "ADD_NODE", "RUN_CYCLE", "RESET_SCENARIO", "TRANSFER_HOST", "CLOSE_SESSION"]
+    },
+    "payload": { "type": "object" }
+  }
+}

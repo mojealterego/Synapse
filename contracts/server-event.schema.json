@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:synapse:contracts:server-event:v1",
+  "title": "SYNAPSE server event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol_version", "event_id", "type", "state_version", "data"],
+  "properties": {
+    "protocol_version": { "type": "integer", "minimum": 1 },
+    "event_id": { "type": "string", "format": "uuid", "minLength": 36, "maxLength": 36 },
+    "type": { "type": "string", "enum": ["STATE", "DISCONNECT", "PING", "PONG", "ERROR", "SNAPSHOT"] },
+    "state_version": { "type": "integer", "minimum": 0 },
+    "data": { "type": "object" }
+  }
+}
