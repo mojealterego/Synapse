@@ -124,7 +124,9 @@ public class SecureVaultPlugin extends Plugin {
                 call.reject("Secure session storage could not be committed.");
                 return;
             }
-            call.resolve(new JSObject().put("stored", true));
+            JSObject result = new JSObject();
+            result.put("stored", true);
+            call.resolve(result);
         } catch (Exception exception) {
             // Do not log exception messages or data that could include cryptographic details.
             call.reject("Secure session storage is unavailable.");
@@ -138,7 +140,9 @@ public class SecureVaultPlugin extends Plugin {
                 .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
                 .getString(SESSION_PREF, null);
             if (stored == null) {
-                call.resolve(new JSObject().put("exists", false));
+                JSObject result = new JSObject();
+                result.put("exists", false);
+                call.resolve(result);
                 return;
             }
             byte[] encrypted = Base64.decode(stored, Base64.NO_WRAP);
@@ -150,7 +154,9 @@ public class SecureVaultPlugin extends Plugin {
                 || refreshToken.length() < 40
                 || refreshToken.length() > MAX_REFRESH_TOKEN_LENGTH) {
                 clearStoredSession();
-                call.resolve(new JSObject().put("exists", false));
+                JSObject result = new JSObject();
+                result.put("exists", false);
+                call.resolve(result);
                 return;
             }
             JSObject result = new JSObject();
@@ -167,7 +173,9 @@ public class SecureVaultPlugin extends Plugin {
     @PluginMethod
     public void clearSession(PluginCall call) {
         if (clearStoredSession()) {
-            call.resolve(new JSObject().put("cleared", true));
+            JSObject result = new JSObject();
+            result.put("cleared", true);
+            call.resolve(result);
         } else {
             call.reject("Secure session could not be cleared.");
         }
