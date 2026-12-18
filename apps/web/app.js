@@ -584,7 +584,7 @@ function renderResults(results) {
           </article>`).join("")}
       </div>
       <p class="results-footnote">Premia za prywatną misję jest ujawniana dopiero po zakończeniu scenariusza. Treść misji pozostaje prywatna.</p>
-      ${isHost() ? `
+      ${isHost() && state.snapshot.state.game_status !== "CLOSED" ? `
         <div class="rematch-controls">
           <label>Scenariusz rewanżu
             <select data-rematch-scenario>
