@@ -13,6 +13,7 @@ from scripts.backup_sqlite import backup_database
 from scripts.migrate_sqlite_to_postgres import migrate_sqlite_to_database
 from scripts.prune_expired_sessions import prune_expired_sessions
 from scripts.preflight_production import validate
+from synapse_server.errors import NotFound
 from synapse_server.repository import SQLiteRepository
 from synapse_server.service import SynapseService
 
@@ -255,7 +256,7 @@ def test_session_retention_removes_expired_session_and_cascades_children(tmp_pat
     deleted = prune_expired_sessions(repository, retention_days=30, now_epoch=now)
 
     assert deleted == 1
-    with pytest.raises(Exception):
+    with pytest.raises(NotFound):
         repository.get_session_by_id(old_session["session_id"])
     assert repository.get_session_by_id(fresh_session["session_id"])["id"] == fresh_session["session_id"]
     with repository.connection() as db:
