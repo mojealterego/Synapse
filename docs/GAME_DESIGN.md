@@ -34,7 +34,7 @@ Gracz otrzymuje misję typu NODE_ENERGY: określony węzeł ma osiągnąć co na
 
 ## Punktacja i wyniki
 
-- Ustanowienie poprawnego prawa: **+10 punktów wkładu** dla autora.
+- Ustanowienie poprawnego prawa: **+10 punktów wkładu** dla autora. W jednym meczu można ustanowić maksymalnie 24 prawa łącznie, także po usunięciu wcześniejszych praw; zapobiega to farmieniu punktów przez dodawanie i kasowanie.
 - Wykonanie cyklu: **+3 punkty** dla gracza, którego tura była aktywna.
 - Wspólne zwycięstwo scenariusza: **+10 punktów** dla każdego uczestnika.
 - Ukończenie prywatnej misji: **+5 punktów bonusowych** dla danego gracza.

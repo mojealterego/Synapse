@@ -64,6 +64,7 @@ def create_initial_state(scenario_id: str, host: dict[str, str]) -> dict[str, An
         "selected_player": 0,
         "nodes": nodes,
         "rules": [],
+        "total_rules_created": 0,
         "players": [host_player],
         "private_fragments": {},
         "memory": [node["energy"] for node in nodes],

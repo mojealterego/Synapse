@@ -149,8 +149,8 @@ class SynapseService:
             if state.get("game_status") in {"WON", "LOST"} and command_type not in {"RESET_SCENARIO", "CLOSE_SESSION"}:
                 raise Gone("This scenario has finished; the host must start a rematch")
             if command_type == "ADD_RULE":
-                if len(state["rules"]) >= RULE_LIMIT:
-                    raise ValidationFailure("Session reached the 24-rule limit")
+                if len(state["rules"]) >= RULE_LIMIT or int(state.get("total_rules_created", len(state["rules"]))) >= RULE_LIMIT:
+                    raise ValidationFailure("Session reached the 24-rule creation limit for this match")
                 rule = validate_rule_payload(payload, player, max((r["id"] for r in state["rules"]), default=0) + 1)
                 valid_node_ids = {node["id"] for node in state["nodes"]}
                 for field in ("source_node_id", "target_node_id"):
@@ -168,6 +168,7 @@ class SynapseService:
                 if operator == "MEMORY" and rule["trigger"] != "NODE_CHANGED":
                     raise ValidationFailure("MEMORY operator requires the NODE_CHANGED trigger")
                 state["rules"].append(rule)
+                state["total_rules_created"] = int(state.get("total_rules_created", len(state["rules"]) - 1)) + 1
                 stats = next(item for item in state["players"] if item["id"] == player["id"])["stats"]
                 stats["rules_created"] += 1
                 stats["score"] += 10

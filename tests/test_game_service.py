@@ -372,3 +372,43 @@ def test_closed_room_cannot_be_reopened_by_reset(service):
             session_id=host["session_id"], player=player, command_id="reset-closed-room-01",
             expected_version=2, command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"},
         )
+
+
+def test_rule_creation_score_cannot_be_farmed_by_deleting_rules(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    state_version = host["version"]
+    for index in range(24):
+        current = service.repository.get_session_by_id(host["session_id"])
+        payload = allowed_rule_payload(host, name=f"Law {index + 1}")
+        added, _ = service.command(
+            session_id=host["session_id"],
+            player=player,
+            command_id=f"law-farm-add-{index:02d}",
+            expected_version=current["version"],
+            command_type="ADD_RULE",
+            payload=payload,
+        )
+        current = service.repository.get_session_by_id(host["session_id"])
+        removed, _ = service.command(
+            session_id=host["session_id"],
+            player=player,
+            command_id=f"law-farm-del-{index:02d}",
+            expected_version=current["version"],
+            command_type="DELETE_RULE",
+            payload={"rule_id": added["state"]["rules"][-1]["id"]},
+        )
+    final = service.repository.get_session_by_id(host["session_id"])
+    assert final["state"]["rules"] == []
+    assert final["state"]["total_rules_created"] == 24
+    assert final["state"]["players"][0]["stats"]["rules_created"] == 24
+    assert final["state"]["players"][0]["stats"]["score"] == 240
+    with pytest.raises(ValidationFailure):
+        service.command(
+            session_id=host["session_id"],
+            player=player,
+            command_id="law-farm-add-extra",
+            expected_version=final["version"],
+            command_type="ADD_RULE",
+            payload=allowed_rule_payload(host, name="Law 25"),
+        )
