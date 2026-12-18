@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from typing import Any
@@ -23,6 +24,16 @@ from .service import SynapseService
 
 logger = logging.getLogger("synapse")
 logger.addFilter(SecretRedactionFilter())
+
+
+def server_event(event_type: str, state_version: int = 0, data: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {
+        "protocol_version": 1,
+        "event_id": str(uuid.uuid4()),
+        "type": event_type,
+        "state_version": max(0, int(state_version)),
+        "data": data or {},
+    }
 
 
 class ConnectionManager:
@@ -95,12 +106,11 @@ class ConnectionManager:
                     raise Unauthorized("WebSocket token binding mismatch")
                 service.authenticate(session_id, player_id, token)
                 snapshot = service.get_player_snapshot(session_id, player_id)
-                await asyncio.wait_for(self.send_json(socket, {
-                    "type": "STATE_UPDATED",
-                    "version": snapshot["version"],
-                    "state": snapshot["state"],
-                    "private_view": snapshot["private_view"],
-                }), timeout=2.0)
+                await asyncio.wait_for(self.send_json(socket, server_event(
+                    "STATE",
+                    snapshot["version"],
+                    {"state": snapshot["state"], "private_view": snapshot["private_view"]},
+                )), timeout=2.0)
             except SynapseError:
                 try:
                     await socket.close(code=4401, reason="Session token expired or revoked")
@@ -377,7 +387,11 @@ def create_app(settings: Settings | None = None, repository: Any | None = None, 
             snapshot = service.get_player_snapshot(session_id, principal.player_id)
             await sockets.register(session_id, websocket, principal.player_id, message["token"])
             await asyncio.wait_for(
-                sockets.send_json(websocket, {"type": "SESSION_SNAPSHOT", "version": snapshot["version"], "state": snapshot["state"], "private_view": snapshot["private_view"]}),
+                sockets.send_json(websocket, server_event(
+                    "SNAPSHOT",
+                    snapshot["version"],
+                    {"state": snapshot["state"], "private_view": snapshot["private_view"]},
+                )),
                 timeout=2.0,
             )
             while True:
@@ -392,9 +406,13 @@ def create_app(settings: Settings | None = None, repository: Any | None = None, 
                         await websocket.close(code=4401, reason="Session token binding mismatch")
                         return
                     service.authenticate(session_id, principal.player_id, message["token"])
-                    await sockets.send_json(websocket, {"type": "PONG"})
+                    await sockets.send_json(websocket, server_event("PONG"))
                 else:
-                    await websocket.send_json({"type": "ERROR", "code": "COMMANDS_USE_HTTP", "message": "Submit commands through the idempotent HTTP command endpoint."})
+                    await websocket.send_json(server_event(
+                        "ERROR",
+                        snapshot["version"],
+                        {"code": "COMMANDS_USE_HTTP", "message": "Submit commands through the idempotent HTTP command endpoint."},
+                    ))
         except WebSocketDisconnect:
             pass
         except SynapseError:

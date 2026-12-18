@@ -62,10 +62,16 @@ def test_websocket_auth_snapshot_and_ping(client, host_session):
     with client.websocket_connect(f"/v1/sessions/{host_session['session_id']}/stream") as websocket:
         websocket.send_json({"type": "AUTH", "token": host_session["token"]})
         snapshot = websocket.receive_json()
-        assert snapshot["type"] == "SESSION_SNAPSHOT"
-        assert "private_fragments" not in snapshot["state"]
+        assert snapshot["protocol_version"] == 1
+        assert snapshot["type"] == "SNAPSHOT"
+        assert snapshot["state_version"] == host_session["version"]
+        assert "private_fragments" not in snapshot["data"]["state"]
+        assert "operator" in snapshot["data"]["private_view"]
         websocket.send_json({"type": "PING"})
-        assert websocket.receive_json() == {"type": "PONG"}
+        pong = websocket.receive_json()
+        assert pong["protocol_version"] == 1
+        assert pong["type"] == "PONG"
+        assert pong["data"] == {}
 
 
 def test_websocket_rejects_untrusted_origin(client, host_session):

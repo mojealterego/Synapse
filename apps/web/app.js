@@ -791,17 +791,21 @@ function connectSocket() {
     } catch {
       return;
     }
-    if (message.type === "SESSION_SNAPSHOT" || message.type === "STATE_UPDATED") {
+    if (message.protocol_version !== 1 || typeof message.event_id !== "string"
+      || !Number.isInteger(message.state_version) || !message.data || typeof message.data !== "object") {
+      return;
+    }
+    if (message.type === "SNAPSHOT" || message.type === "STATE") {
       applySnapshot({
         session_id: state.credentials.sessionId,
         room_code: state.credentials.roomCode,
-        version: message.version,
-        state: message.state,
-        private_view: message.private_view,
+        version: message.state_version,
+        state: message.data.state,
+        private_view: message.data.private_view,
       });
       setStatus("success");
     } else if (message.type === "ERROR") {
-      toast(message.message || "Błąd kanału gry.", "error");
+      toast(message.data.message || "Błąd kanału gry.", "error");
     }
   };
   socket.onerror = () => {
