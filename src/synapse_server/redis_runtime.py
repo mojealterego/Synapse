@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -12,22 +11,28 @@ logger = logging.getLogger("synapse.redis")
 
 
 class RedisSlidingWindowLimiter:
-    """Atomic cross-worker sliding-window limiter backed by Redis sorted sets."""
+    """Atomic cross-worker sliding-window limiter using Redis server time.
+
+    All replicas use the same clock source, so host clock drift cannot widen or
+    shrink the effective rate-limit window.
+    """
 
     _SCRIPT = """
     local key = KEYS[1]
-    local now = tonumber(ARGV[1])
-    local cutoff = now - tonumber(ARGV[2])
-    local maximum = tonumber(ARGV[3])
-    local member = ARGV[4]
+    local redis_time = redis.call('TIME')
+    local now = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+    local window_ms = tonumber(ARGV[1])
+    local maximum = tonumber(ARGV[2])
+    local member = ARGV[3]
+    local cutoff = now - window_ms
     redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
     local count = redis.call('ZCARD', key)
     if count >= maximum then
-      redis.call('PEXPIRE', key, tonumber(ARGV[2]))
+      redis.call('PEXPIRE', key, window_ms)
       return 0
     end
     redis.call('ZADD', key, now, member)
-    redis.call('PEXPIRE', key, tonumber(ARGV[2]))
+    redis.call('PEXPIRE', key, window_ms)
     return 1
     """
 
@@ -38,11 +43,14 @@ class RedisSlidingWindowLimiter:
     async def check(self, key: str, maximum: int, window_seconds: int) -> bool:
         safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()
         redis_key = f"{self.prefix}:{safe_key}"
-        now_ms = int(time.time() * 1000)
+        window_ms = max(1, window_seconds) * 1000
         result = await self.client.eval(
-            self._SCRIPT, 1, redis_key, now_ms,
-            max(1, window_seconds) * 1000, max(1, maximum),
-            f"{now_ms}:{uuid.uuid4().hex}",
+            self._SCRIPT,
+            1,
+            redis_key,
+            window_ms,
+            max(1, maximum),
+            uuid.uuid4().hex,
         )
         return int(result) == 1
 
@@ -94,11 +102,11 @@ class RedisEventBus:
                 continue
             event_type = event.get("type")
             session_id = event.get("session_id")
-            if event_type == "STATE" and isinstance(session_id, str) and len(session_id) <= 64:
+            if event_type == "STATE" and isinstance(session_id, str) and 1 <= len(session_id) <= 64:
                 await handler({"type": "STATE", "session_id": session_id})
             elif (
-                event_type == "DISCONNECT" and isinstance(session_id, str) and len(session_id) <= 64
-                and isinstance(event.get("player_id"), str) and len(event["player_id"]) <= 64
+                event_type == "DISCONNECT" and isinstance(session_id, str) and 1 <= len(session_id) <= 64
+                and isinstance(event.get("player_id"), str) and 1 <= len(event["player_id"]) <= 64
             ):
                 await handler({"type": "DISCONNECT", "session_id": session_id, "player_id": event["player_id"]})
             else:
