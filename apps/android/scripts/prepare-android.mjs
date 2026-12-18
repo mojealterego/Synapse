@@ -11,7 +11,9 @@ const androidProject = resolve(projectRoot, "android");
 const webRoot = resolve(projectRoot, "../web");
 const webConfig = resolve(webRoot, "native-config.js");
 const nativeTemplate = resolve(projectRoot, "native/android/app/src/main/java/com/synapse/game");
+const nativeResourceTemplate = resolve(projectRoot, "native/android/app/src/main/res");
 const nativeTarget = resolve(androidProject, "app/src/main/java/com/synapse/game");
+const nativeResourceTarget = resolve(androidProject, "app/src/main/res");
 const manifestPath = resolve(androidProject, "app/src/main/AndroidManifest.xml");
 const capacitorCore = resolve(projectRoot, "node_modules/@capacitor/core/dist/esm");
 const capacitorApp = resolve(projectRoot, "node_modules/@capacitor/app/dist/esm");
@@ -40,8 +42,8 @@ if (!existsSync(resolve(projectRoot, "node_modules/@capacitor/cli"))) {
 if (!existsSync(resolve(webRoot, "index.html"))) {
   throw new Error("Web client is missing at apps/web/index.html.");
 }
-if (!existsSync(nativeTemplate)) {
-  throw new Error("Native Android plugin source is missing.");
+if (!existsSync(nativeTemplate) || !existsSync(nativeResourceTemplate)) {
+  throw new Error("Native Android plugin or resource source is missing.");
 }
 if (!existsSync(capacitorCore) || !existsSync(capacitorApp) || !existsSync(capacitorHaptics)) {
   throw new Error("Capacitor Core, App or Haptics ESM runtime is missing from node_modules.");
@@ -54,6 +56,8 @@ try {
 
   await mkdir(nativeTarget, { recursive: true });
   await cp(nativeTemplate, nativeTarget, { recursive: true, force: true });
+  await mkdir(nativeResourceTarget, { recursive: true });
+  await cp(nativeResourceTemplate, nativeResourceTarget, { recursive: true, force: true });
   await hardenManifestFile(manifestPath);
 
   // The Android build receives the pinned Capacitor ESM runtime as a local-only vendor asset.
