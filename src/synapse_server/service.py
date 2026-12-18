@@ -126,6 +126,8 @@ class SynapseService:
                 raise Forbidden("Player does not belong to this session")
             if state.get("game_status") == "CLOSED" and command_type != "RESET_SCENARIO":
                 raise Gone("This room has been closed by its host")
+            if state.get("game_status") in {"WON", "LOST"} and command_type not in {"RESET_SCENARIO", "CLOSE_SESSION"}:
+                raise Gone("This scenario has finished; the host must start a rematch")
             if command_type == "ADD_RULE":
                 if len(state["rules"]) >= RULE_LIMIT:
                     raise ValidationFailure("Session reached the 24-rule limit")

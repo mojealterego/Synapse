@@ -132,3 +132,56 @@ def test_production_preflight_accepts_valid_configuration_tree(tmp_path):
         "CORS_ORIGINS": "https://app.synapse-test.invalid",
     }
     assert validate(env, root=tmp_path) == []
+
+
+def test_sqlalchemy_repository_upgrades_legacy_tables_before_creating_indexes(tmp_path):
+    from sqlalchemy import create_engine, text, inspect
+    from synapse_server.sqlalchemy_repository import SQLAlchemyRepository
+
+    database = tmp_path / "legacy.sqlite3"
+    engine = create_engine(f"sqlite:///{database}")
+    with engine.begin() as connection:
+        connection.execute(text("""
+            CREATE TABLE sessions (
+                id VARCHAR(64) PRIMARY KEY,
+                room_code VARCHAR(16) NOT NULL UNIQUE,
+                version INTEGER NOT NULL,
+                state_json TEXT NOT NULL,
+                created_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL
+            )
+        """))
+        connection.execute(text("""
+            CREATE TABLE players (
+                id VARCHAR(64) PRIMARY KEY,
+                session_id VARCHAR(64) NOT NULL REFERENCES sessions(id),
+                display_name VARCHAR(32) NOT NULL,
+                role VARCHAR(16) NOT NULL,
+                token_hash VARCHAR(128) NOT NULL,
+                joined_at BIGINT NOT NULL,
+                UNIQUE(session_id, display_name)
+            )
+        """))
+        connection.execute(text("""
+            CREATE TABLE idempotency (
+                session_id VARCHAR(64) NOT NULL,
+                player_id VARCHAR(64) NOT NULL,
+                command_id VARCHAR(128) NOT NULL,
+                response_json TEXT NOT NULL,
+                created_at BIGINT NOT NULL,
+                PRIMARY KEY(session_id, player_id, command_id)
+            )
+        """))
+    engine.dispose()
+
+    repository = SQLAlchemyRepository(f"sqlite:///{database}")
+    try:
+        with repository.connection() as connection:
+            player_columns = {column["name"] for column in inspect(connection).get_columns("players")}
+            receipt_columns = {column["name"] for column in inspect(connection).get_columns("idempotency")}
+            indexes = {index["name"] for index in inspect(connection).get_indexes("players")}
+        assert {"refresh_hash", "refresh_expires_at"}.issubset(player_columns)
+        assert "request_hash" in receipt_columns
+        assert "idx_players_refresh" in indexes
+    finally:
+        repository.close()

@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from synapse_server.errors import Conflict, Forbidden, Unauthorized, ValidationFailure
+from synapse_server.errors import Conflict, Forbidden, Gone, Unauthorized, ValidationFailure
 from synapse_server.service import OPERATOR_EFFECTS
 from conftest import allowed_rule_payload
 
@@ -159,3 +159,27 @@ def test_only_host_can_add_nodes_and_close_room(service):
     with pytest.raises(Forbidden):
         service.command(session_id=host["session_id"], player=player, command_id="player-close-01",
                         expected_version=guest["version"], command_type="CLOSE_SESSION", payload={})
+
+
+def test_finished_scenario_rejects_mutations_until_host_starts_rematch(service):
+    host = service.create_session("Host", "HARMONY")
+    session = service.repository.get_session_by_id(host["session_id"])
+    session["state"]["game_status"] = "WON"
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(session["state"]), host["session_id"]),
+        )
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    with pytest.raises(Gone):
+        service.command(
+            session_id=host["session_id"], player=player, command_id="after-win-0001",
+            expected_version=1, command_type="ADD_NODE", payload={},
+        )
+    reset, duplicate = service.command(
+        session_id=host["session_id"], player=player, command_id="after-win-reset-01",
+        expected_version=1, command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"},
+    )
+    assert duplicate is False
+    assert reset["state"]["game_status"] == "ACTIVE"
+    assert reset["state"]["scenario_id"] == "SURGE"

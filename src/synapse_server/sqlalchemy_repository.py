@@ -103,7 +103,6 @@ class SQLAlchemyRepository:
                 PRIMARY KEY(session_id, player_id, command_id)
             )""",
             "CREATE INDEX IF NOT EXISTS idx_players_session ON players(session_id)",
-            "CREATE INDEX IF NOT EXISTS idx_players_refresh ON players(session_id, refresh_hash)",
         )
         with self.transaction() as connection:
             for statement in statements:
@@ -120,6 +119,8 @@ class SQLAlchemyRepository:
                 "UPDATE players SET refresh_expires_at=joined_at+2592000 "
                 "WHERE refresh_hash IS NOT NULL AND refresh_expires_at IS NULL"
             ))
+            # Create indexes only after legacy columns have been upgraded.
+            connection.execute(text("CREATE INDEX IF NOT EXISTS idx_players_refresh ON players(session_id, refresh_hash)"))
 
     @staticmethod
     def encode_state(state: dict[str, Any]) -> str:

@@ -27,8 +27,8 @@ class Settings:
         if app_env == "production" and not configured_secret:
             raise RuntimeError("JWT_SECRET must be explicitly configured in production")
         secret = configured_secret or "local-development-only-secret-change-me-32chars"
-        if app_env == "production" and len(secret.encode("utf-8")) < 32:
-            raise RuntimeError("JWT_SECRET must contain at least 32 bytes in production")
+        if app_env == "production" and len(secret.encode("utf-8")) < 48:
+            raise RuntimeError("JWT_SECRET must contain at least 48 bytes in production")
         raw_origins = os.getenv("CORS_ORIGINS", "").strip()
         if app_env == "production" and not raw_origins:
             raise RuntimeError("CORS_ORIGINS must be explicitly configured in production")
