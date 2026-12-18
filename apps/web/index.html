@@ -28,6 +28,10 @@
         <label>Warunek<select name="trigger"><option value="ALWAYS">Zawsze</option><option value="ENERGY_ABOVE">Średnia energii powyżej</option><option value="ENERGY_BELOW">Średnia energii poniżej</option><option value="NODE_CHANGED">Zmiana węzła</option></select></label>
         <label>Efekt<select name="effect"></select></label>
       </div>
+      <div class="form-grid node-target-grid">
+        <label data-source-rule>Węzeł źródłowy<select name="source_node_id"><option value="">Automatycznie</option></select></label>
+        <label data-target-rule>Węzeł docelowy<select name="target_node_id"><option value="">Automatycznie</option></select></label>
+      </div>
       <div class="form-grid">
         <label>Próg energii<input name="threshold" type="number" min="0" max="100" value="60"></label>
         <label>Siła efektu<input name="magnitude" type="number" min="1" max="30" value="7"></label>

@@ -627,6 +627,14 @@ function openRuleDialog() {
   ruleForm.elements.effect.innerHTML = definition.effects
     .map((effect) => `<option value="${effect}">${escapeHtml(EFFECTS[effect])}</option>`)
     .join("");
+  const nodeOptions = (state.snapshot.state.nodes || [])
+    .map((node) => `<option value="${node.id}">${escapeHtml(node.label)} · ${formatEnergy(node.energy)}%</option>`)
+    .join("");
+  ruleForm.elements.source_node_id.innerHTML = '<option value="">Automatycznie</option>' + nodeOptions;
+  ruleForm.elements.target_node_id.innerHTML = '<option value="">Automatycznie</option>' + nodeOptions;
+  ruleForm.elements.source_node_id.value = "";
+  ruleForm.elements.target_node_id.value = "";
+  updateRuleNodeFields();
   ruleForm.elements.trigger.value = operator === "MEMORY" ? "NODE_CHANGED" : "ALWAYS";
   ruleForm.elements.cooldown.value = operator === "TIME" ? "1" : "0";
   document.querySelector("#operator-rule-hint").textContent =
@@ -904,7 +912,17 @@ async function leaveSession() {
   );
 }
 
+function updateRuleNodeFields() {
+  if (!ruleForm || !ruleForm.elements.effect) return;
+  const effect = ruleForm.elements.effect.value;
+  const sourceRequired = ["TRANSFER_NEXT", "DRAIN_SOURCE", "INVERT_SOURCE", "RESTORE_MEMORY"].includes(effect);
+  const targetRequired = ["TRANSFER_NEXT", "BOOST_TARGET", "SPREAD"].includes(effect);
+  ruleForm.elements.source_node_id.closest("label").hidden = !sourceRequired;
+  ruleForm.elements.target_node_id.closest("label").hidden = !targetRequired;
+}
+
 function bindRuleDialog() {
+  ruleForm.elements.effect.addEventListener("change", updateRuleNodeFields);
   dialog.querySelectorAll('[data-action="close-rule"]').forEach((button) => {
     button.addEventListener("click", () => dialog.close());
   });
@@ -925,6 +943,10 @@ function bindRuleDialog() {
       priority: Number(form.get("priority")),
       cooldown: Number(form.get("cooldown")),
     };
+    const sourceNodeId = String(form.get("source_node_id") || "");
+    const targetNodeId = String(form.get("target_node_id") || "");
+    if (sourceNodeId) payload.source_node_id = Number(sourceNodeId);
+    if (targetNodeId) payload.target_node_id = Number(targetNodeId);
     if (operator === "MEMORY") payload.trigger = "NODE_CHANGED";
     if (operator === "TIME") payload.cooldown = Math.max(1, payload.cooldown);
     dialog.close();

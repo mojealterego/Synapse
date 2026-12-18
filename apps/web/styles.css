@@ -319,3 +319,6 @@ a { color: inherit; text-decoration: none; }
 .recovery-button { display: inline-flex; margin-top: 13px; padding: 8px 0; }
 .install-button[hidden] { display: none; }
 @media (max-width: 560px) { .entry-links { flex-direction: column; align-items: flex-start; gap: 4px; } }
+
+.node-target-grid label[hidden] { display: none; }
+.node-target-grid select { min-width: 0; }
