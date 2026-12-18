@@ -51,8 +51,8 @@ class SynapseService:
 
     def join_session(self, room_code: str, display_name: str) -> dict[str, Any]:
         session = self.repository.get_session_by_code(room_code)
-        if session["state"].get("game_status") == "CLOSED":
-            raise Gone("This room has been closed by its host")
+        if session["state"].get("game_status") != "ACTIVE":
+            raise Gone("This scenario is not accepting new players")
         player = {
             "id": new_id(),
             "display_name": display_name,
@@ -144,8 +144,8 @@ class SynapseService:
                 stats.setdefault("cycles_advanced", 0)
             if not any(item["id"] == player["id"] for item in state["players"]):
                 raise Forbidden("Player does not belong to this session")
-            if state.get("game_status") == "CLOSED" and command_type != "RESET_SCENARIO":
-                raise Gone("This room has been closed by its host")
+            if state.get("game_status") == "CLOSED":
+                raise Gone("This room has been permanently closed by its host")
             if state.get("game_status") in {"WON", "LOST"} and command_type not in {"RESET_SCENARIO", "CLOSE_SESSION"}:
                 raise Gone("This scenario has finished; the host must start a rematch")
             if command_type == "ADD_RULE":

@@ -344,3 +344,31 @@ def test_host_cannot_leave_while_other_players_remain(service):
     current = service.repository.get_session_by_id(host["session_id"])
     assert [player["id"] for player in current["state"]["players"]] == [host["player_id"], guest["player_id"]]
     assert [player["role"] for player in current["state"]["players"]] == ["HOST", "PLAYER"]
+
+
+def test_join_is_rejected_after_scenario_finishes(service):
+    host = service.create_session("Host", "HARMONY")
+    stored = service.repository.get_session_by_id(host["session_id"])
+    stored["state"]["game_status"] = "WON"
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(stored["state"]), host["session_id"]),
+        )
+    with pytest.raises(Gone):
+        service.join_session(host["room_code"], "LateGuest")
+
+
+def test_closed_room_cannot_be_reopened_by_reset(service):
+    host = service.create_session("Host", "HARMONY")
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    closed, _ = service.command(
+        session_id=host["session_id"], player=player, command_id="close-room-final-01",
+        expected_version=1, command_type="CLOSE_SESSION", payload={},
+    )
+    assert closed["state"]["game_status"] == "CLOSED"
+    with pytest.raises(Gone):
+        service.command(
+            session_id=host["session_id"], player=player, command_id="reset-closed-room-01",
+            expected_version=2, command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"},
+        )

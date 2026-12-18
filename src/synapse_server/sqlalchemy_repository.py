@@ -177,8 +177,8 @@ class SQLAlchemyRepository:
             if row is None:
                 raise NotFound("Session not found")
             state = self.decode_state(row["state_json"])
-            if state.get("game_status") == "CLOSED":
-                raise Gone("This room has been closed by its host")
+            if state.get("game_status") != "ACTIVE":
+                raise Gone("This scenario is not accepting new players")
             if len(state["players"]) >= 12:
                 raise Conflict("Session is full")
             if any(p["display_name"].casefold() == player["display_name"].casefold() for p in state["players"]):

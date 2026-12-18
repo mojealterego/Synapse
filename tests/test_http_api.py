@@ -156,3 +156,23 @@ def test_host_cannot_leave_room_with_other_players(client, host_session):
     )
     assert current.status_code == 200
     assert len(current.json()["state"]["players"]) == 2
+
+
+def test_join_is_rejected_after_session_is_finished(client, host_session):
+    from conftest import auth
+    close = client.post(
+        f"/v1/sessions/{host_session['session_id']}/commands",
+        headers=auth(host_session["token"]),
+        json={
+            "command_id": "close-after-finish-01",
+            "expected_version": host_session["version"],
+            "type": "CLOSE_SESSION",
+            "payload": {},
+        },
+    )
+    assert close.status_code == 200
+    joined = client.post(
+        f"/v1/sessions/{host_session['room_code']}/join",
+        json={"display_name": "LatePlayer"},
+    )
+    assert joined.status_code == 410
