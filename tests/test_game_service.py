@@ -145,6 +145,7 @@ def test_reset_scenario_preserves_players_and_rotates_private_missions(service):
     result, _ = service.command(session_id=host["session_id"], player=player, command_id="reset-scenario-001",
                                 expected_version=guest["version"], command_type="RESET_SCENARIO", payload={"scenario_id": "SURGE"})
     assert result["state"]["scenario_id"] == "SURGE"
+    assert result["state"]["total_rules_created"] == 0
     assert len(result["state"]["players"]) == 2
     assert "private_fragments" not in result["state"]
     assert result["private_view"] == host["private_view"] or result["private_view"]["operator"] == host["private_view"]["operator"]
@@ -444,3 +445,43 @@ def test_host_forced_cycle_does_not_award_points_to_the_active_player(service):
     assert guest_stats["cycles_advanced"] == 0
     assert host_stats["score"] == 3
     assert guest_stats["score"] == 0
+
+
+def test_legacy_session_players_receive_safe_stats_defaults(service):
+    host = service.create_session("LegacyHost", "HARMONY")
+    stored = service.repository.get_session_by_id(host["session_id"])
+    for participant in stored["state"]["players"]:
+        participant.pop("stats", None)
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(stored["state"]), host["session_id"]),
+        )
+    result, _ = service.command(
+        session_id=host["session_id"],
+        player={"id": host["player_id"], "display_name": "LegacyHost", "role": "HOST"},
+        command_id="legacy-stats-normalize-001",
+        expected_version=1,
+        command_type="ADD_NODE",
+        payload={},
+    )
+    stats = result["state"]["players"][0]["stats"]
+    assert stats == {"score": 0, "rules_created": 0, "cycles_advanced": 0, "missions_completed": 0}
+
+
+def test_rematch_resets_all_player_score_and_lifetime_law_budget(service):
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    result, _ = service.command(
+        session_id=host["session_id"],
+        player={"id": host["player_id"], "display_name": "Host", "role": "HOST"},
+        command_id="rematch-reset-player-stats",
+        expected_version=guest["version"],
+        command_type="RESET_SCENARIO",
+        payload={"scenario_id": "SURGE"},
+    )
+    assert result["state"]["total_rules_created"] == 0
+    assert all(
+        player["stats"] == {"score": 0, "rules_created": 0, "cycles_advanced": 0, "missions_completed": 0}
+        for player in result["state"]["players"]
+    )
