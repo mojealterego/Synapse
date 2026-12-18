@@ -182,10 +182,20 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     private boolean clearStoredSession() {
-        return getContext()
+        boolean preferencesCleared = getContext()
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
             .edit()
             .remove(SESSION_PREF)
             .commit();
+        try {
+            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS);
+            }
+            return preferencesCleared;
+        } catch (Exception exception) {
+            return false;
+        }
     }
 }
