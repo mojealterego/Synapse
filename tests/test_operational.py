@@ -11,6 +11,7 @@ from scripts.backup_daemon import prune_old_backups
 from scripts.backup_postgres import create_backup
 from scripts.backup_sqlite import backup_database
 from scripts.migrate_sqlite_to_postgres import migrate_sqlite_to_database
+from scripts.prune_expired_sessions import prune_expired_sessions
 from scripts.preflight_production import validate
 from synapse_server.repository import SQLiteRepository
 from synapse_server.service import SynapseService
@@ -217,3 +218,54 @@ def test_sqlalchemy_repository_leave_removes_player_and_private_projection(tmp_p
         assert "private_fragments" not in result["state"]
     finally:
         repository.close()
+
+
+def test_session_retention_removes_expired_session_and_cascades_children(tmp_path):
+    now = 2_000_000_000
+    database = tmp_path / "retention.sqlite3"
+    repository = SQLiteRepository(str(database))
+    service = SynapseService(
+        repository,
+        jwt_secret="test-secret-which-is-long-enough-for-jwt",
+        jwt_ttl_seconds=3600,
+    )
+    old_session = service.create_session("OldHost", "HARMONY")
+    service.join_session(old_session["room_code"], "OldGuest")
+    old_player = {"id": old_session["player_id"], "display_name": "OldHost", "role": "HOST"}
+    service.command(
+        session_id=old_session["session_id"],
+        player=old_player,
+        command_id="retention-old-command-01",
+        expected_version=2,
+        command_type="ADD_NODE",
+        payload={},
+    )
+    fresh_session = service.create_session("FreshHost", "SURGE")
+
+    with repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET updated_at=? WHERE id=?",
+            (now - 31 * 86400, old_session["session_id"]),
+        )
+        db.execute(
+            "UPDATE sessions SET updated_at=? WHERE id=?",
+            (now - 2 * 86400, fresh_session["session_id"]),
+        )
+
+    deleted = prune_expired_sessions(repository, retention_days=30, now_epoch=now)
+
+    assert deleted == 1
+    with pytest.raises(Exception):
+        repository.get_session_by_id(old_session["session_id"])
+    assert repository.get_session_by_id(fresh_session["session_id"])["id"] == fresh_session["session_id"]
+    with repository.connection() as db:
+        assert db.execute("SELECT COUNT(*) FROM players WHERE session_id=?", (old_session["session_id"],)).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM idempotency WHERE session_id=?", (old_session["session_id"],)).fetchone()[0] == 0
+
+
+def test_session_retention_rejects_unsafe_retention_period(tmp_path):
+    repository = SQLiteRepository(str(tmp_path / "retention-invalid.sqlite3"))
+    with pytest.raises(ValueError):
+        prune_expired_sessions(repository, retention_days=1, now_epoch=2_000_000_000)
+    with pytest.raises(ValueError):
+        prune_expired_sessions(repository, retention_days=900, now_epoch=2_000_000_000)

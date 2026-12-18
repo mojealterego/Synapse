@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import signal
+import threading
 import time
 from pathlib import Path
 
@@ -35,15 +37,21 @@ def build_repository():
 def run_loop(*, retention_days: int, interval_seconds: int) -> None:
     if interval_seconds < 3600:
         raise ValueError("PRUNE_INTERVAL_SECONDS must be at least 3600")
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
     repository = build_repository()
+    wait_seconds = interval_seconds
     try:
-        while True:
+        while not stop.is_set():
             try:
                 deleted = prune_expired_sessions(repository, retention_days=retention_days)
                 LOGGER.info("session_retention_completed deleted=%d retention_days=%d", deleted, retention_days)
+                wait_seconds = interval_seconds
             except Exception as exc:
                 LOGGER.error("session_retention_failed error_type=%s", type(exc).__name__)
-            time.sleep(interval_seconds)
+                wait_seconds = min(900, interval_seconds)
+            stop.wait(wait_seconds)
     finally:
         close = getattr(repository, "close", None)
         if callable(close):
