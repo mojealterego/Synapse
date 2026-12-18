@@ -89,10 +89,19 @@ function savePreference(key, value) {
 
 function loadApiBase() {
   try {
-    return localStorage.getItem("synapse.apiBase") || (window.location.protocol === "https:" ? window.location.origin : "http://localhost:8000");
+    const saved = localStorage.getItem("synapse.apiBase");
+    if (saved) return saved;
   } catch {
-    return "http://localhost:8000";
+    // Continue with the runtime-provided API origin.
   }
+  const nativeConfigured = typeof window.SYNAPSE_API_BASE === "string"
+    ? window.SYNAPSE_API_BASE.trim()
+    : "";
+  if (nativeConfigured) return nativeConfigured;
+  if (window.Capacitor?.isNativePlatform?.()) return "";
+  return window.location.protocol === "https:" && window.location.hostname !== "localhost"
+    ? window.location.origin
+    : "http://localhost:8000";
 }
 
 function persistApiBase() {
