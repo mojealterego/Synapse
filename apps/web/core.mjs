@@ -91,3 +91,22 @@ export function formatEnergy(value) {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? Math.max(0, Math.min(100, Math.round(numeric))) : 0;
 }
+
+
+export function getDefaultApiBase({
+  saved = "",
+  nativeApiBase = "",
+  isNative = false,
+  protocol = "http:",
+  hostname = "localhost",
+  origin = "",
+} = {}) {
+  const savedValue = String(saved || "").trim();
+  if (savedValue) return savedValue;
+  const configuredNative = String(nativeApiBase || "").trim();
+  if (configuredNative) return configuredNative;
+  const capacitorOrigin = isNative || (protocol === "https:" && hostname === "localhost");
+  if (capacitorOrigin) return "";
+  if (protocol === "https:" && origin && hostname !== "localhost") return origin;
+  return "http://localhost:8000";
+}

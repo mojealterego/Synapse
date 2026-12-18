@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   COMMAND_TYPES, normalizeApiBase, validateDisplayName, validateRoomCode,
-  makeQueuedCommand, isQueuedCommand, sanitizeQueue, getReconnectDelay, formatEnergy,
+  makeQueuedCommand, isQueuedCommand, sanitizeQueue, getReconnectDelay, formatEnergy, getDefaultApiBase,
 } from "../core.mjs";
 
 const fakeCrypto = {
@@ -66,4 +66,32 @@ test("energy values are clamped for display", () => {
   assert.equal(formatEnergy(-20), 0);
   assert.equal(formatEnergy(120), 100);
   assert.equal(formatEnergy("not a number"), 0);
+});
+
+
+test("native Capacitor localhost never falls back to the phone's own port 8000", () => {
+  assert.equal(getDefaultApiBase({ protocol: "https:", hostname: "localhost", origin: "https://localhost" }), "");
+  assert.equal(getDefaultApiBase({ isNative: true, protocol: "https:", hostname: "localhost" }), "");
+});
+
+test("native build uses only an explicitly configured public API origin", () => {
+  assert.equal(
+    getDefaultApiBase({ nativeApiBase: "https://api.synapse.invalid", protocol: "https:", hostname: "localhost" }),
+    "https://api.synapse.invalid",
+  );
+});
+
+test("saved API override takes precedence over build-time native default", () => {
+  assert.equal(
+    getDefaultApiBase({ saved: "https://saved.example.test", nativeApiBase: "https://native.example.test", isNative: true }),
+    "https://saved.example.test",
+  );
+});
+
+test("hosted PWA uses same-origin HTTPS and local development uses localhost API", () => {
+  assert.equal(
+    getDefaultApiBase({ protocol: "https:", hostname: "game.example.test", origin: "https://game.example.test" }),
+    "https://game.example.test",
+  );
+  assert.equal(getDefaultApiBase({ protocol: "http:", hostname: "localhost", origin: "http://localhost:5173" }), "http://localhost:8000");
 });

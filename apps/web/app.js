@@ -1,6 +1,7 @@
 import {
   createCommandId,
   formatEnergy,
+  getDefaultApiBase,
   getReconnectDelay,
   makeQueuedCommand,
   normalizeApiBase,
@@ -88,20 +89,16 @@ function savePreference(key, value) {
 }
 
 function loadApiBase() {
-  try {
-    const saved = localStorage.getItem("synapse.apiBase");
-    if (saved) return saved;
-  } catch {
-    // Continue with the runtime-provided API origin.
-  }
-  const nativeConfigured = typeof window.SYNAPSE_API_BASE === "string"
-    ? window.SYNAPSE_API_BASE.trim()
-    : "";
-  if (nativeConfigured) return nativeConfigured;
-  if (window.Capacitor?.isNativePlatform?.()) return "";
-  return window.location.protocol === "https:" && window.location.hostname !== "localhost"
-    ? window.location.origin
-    : "http://localhost:8000";
+  let saved = "";
+  try { saved = localStorage.getItem("synapse.apiBase") || ""; } catch { /* Optional storage. */ }
+  return getDefaultApiBase({
+    saved,
+    nativeApiBase: typeof window.SYNAPSE_API_BASE === "string" ? window.SYNAPSE_API_BASE : "",
+    isNative: Boolean(window.Capacitor?.isNativePlatform?.()),
+    protocol: window.location.protocol,
+    hostname: window.location.hostname,
+    origin: window.location.origin,
+  });
 }
 
 function persistApiBase() {
