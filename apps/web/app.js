@@ -72,7 +72,20 @@ const state = {
   installPrompt: null,
   status: "idle",
   busy: false,
+  tutorialStep: 0,
+  soundEnabled: loadPreference("synapse.sound", true),
+  hapticsEnabled: loadPreference("synapse.haptics", true),
+  audioContext: null,
 };
+
+function loadPreference(key, fallback) {
+  try { const value = localStorage.getItem(key); return value === null ? fallback : value === "true"; }
+  catch { return fallback; }
+}
+
+function savePreference(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch { /* Optional preference storage. */ }
+}
 
 function loadApiBase() {
   try {
@@ -267,6 +280,7 @@ function lobbyMarkup(message = "") {
           <button class="button button-primary button-wide" type="submit">Odzyskaj dostęp <span>↗</span></button>
         </form>
         <div class="entry-links"><button class="text-button" data-action="show-recovery">Odzyskaj poprzednią sesję</button><button class="text-button hidden" data-action="back-to-join">Wróć do dołączania</button></div>
+        <div class="lobby-tools"><button class="text-button" data-action="help">Jak grać? Otwórz samouczek ↗</button>' + renderFeedbackControls() + '</div>
         <div class="api-setting">
           <label class="field-label" for="api-base">Adres API</label>
           <div class="api-input-wrap"><input id="api-base" value="${escapeHtml(state.apiBase)}" spellcheck="false"><button class="text-button" data-action="save-api">Zapisz</button></div>
@@ -313,6 +327,7 @@ async function createOrJoin(mode, values) {
         });
     enterSession(response);
     toast(mode === "create" ? "Pokój utworzony. Zaproś innych kodem." : "Dołączono do sesji SYNAPSE.", "success");
+    if (!loadPreference("synapse.tutorial.done", false)) window.setTimeout(() => openTutorial(true), 220);
   } catch (error) {
     setStatus("error");
     showLobbyError(error.message || "Nie udało się rozpocząć sesji.");
@@ -476,6 +491,7 @@ function renderGame() {
         <span class="room-code">POKÓJ <b>${escapeHtml(state.credentials.roomCode)}</b><button data-action="copy-room" aria-label="Kopiuj kod pokoju">⧉</button></span>
       </div>
       <div class="topbar-right">
+        <button class="icon-button help-button" data-action="help" aria-label="Samouczek">?</button>
         <button class="text-button install-button" data-action="install-app" hidden>Instaluj ↓</button>
         <span class="connection-state" data-connection-state data-state="${state.status}"><i></i><span data-state-label>Połączono</span></span>
         <button class="icon-button" data-action="leave" aria-label="Opuść pokój" title="Opuść pokój">↗</button>
@@ -541,6 +557,7 @@ function renderGame() {
           <section class="panel system-panel">
             <div class="system-line"><span>WERSJA STANU</span><b>v${state.snapshot.version}</b></div>
             <div class="system-line"><span>KOLEJKA OFFLINE</span><b>${pending} KOMEND</b></div>
+            <div class="system-settings">' + renderFeedbackControls() + '</div>
             <div class="system-line"><span>AKTUALNA TURA</span><b>${escapeHtml(currentTurn?.display_name || "—")}</b></div>
             ${pending ? '<button class="text-button sync-button" data-action="flush-queue">Synchronizuj kolejkę ↗</button>' : ""}
           </section>
@@ -694,6 +711,7 @@ async function executeCommand(type, payload = {}) {
       },
     });
     applySnapshot(result);
+    playFeedback(type === "RUN_CYCLE" ? (result.state.game_status === "WON" ? "win" : "cycle") : "success");
     toast("Komenda zatwierdzona przez serwer.", "success");
   } catch (error) {
     if (error.status === 409) {
@@ -951,6 +969,127 @@ function updateRuleNodeFields() {
   ruleForm.elements.target_node_id.closest("label").hidden = !targetRequired;
 }
 
+
+const TUTORIAL_STEPS = [
+  {
+    kicker: "01 · SIEĆ",
+    title: "Wspólny świat",
+    body: '<p>Każdy okrąg to węzeł z energią od 0 do 100. Wybierz węzeł na mapie, aby zobaczyć jego energię i zapis pamięci. Kolory sygnalizują stan krytyczny, stabilny lub przeciążony.</p><div class="tutorial-example"><strong>25–80%</strong> stabilny zakres · poniżej 25% stan krytyczny · powyżej 80% przeciążenie.</div>'
+  },
+  {
+    kicker: "02 · REGUŁY",
+    title: "Prawa zmieniają rzeczywistość",
+    body: '<p>Tworzysz prawa z warunkiem, efektem, siłą, priorytetem i cooldownem. Możesz wskazać źródło i cel albo zostawić mapowanie automatyczne. Serwer rozstrzyga konflikty: większy priorytet wygrywa, a remis — niższy identyfikator prawa.</p><div class="tutorial-example"><strong>ENERGY_ABOVE 60</strong><span>→</span><strong>TRANSFER_NEXT</strong><small>Przenieś energię z wybranego źródła do celu.</small></div>'
+  },
+  {
+    kicker: "03 · ASYMETRIA",
+    title: "Operator daje możliwości",
+    body: '<p>Masz jednego z sześciu operatorów. Każdy może używać innego zestawu efektów. Twoja misja jest prywatna — tylko Ty ją widzisz. Współpracuj, ale obserwuj także własny cel.</p><div class="tutorial-operators"><span>CAUSE</span><span>FLOW</span><span>TIME</span><span>FORM</span><span>MEMORY</span><span>EXCEPTION</span></div>'
+  },
+  {
+    kicker: "04 · WYNIK",
+    title: "Cykl i zwycięstwo",
+    body: '<p>Gracze wykonują cykle po kolei. Zmiany energii, konflikty i zdarzenia zatwierdza serwer. HARMONY, SURGE i SURVIVAL mają różne warunki zwycięstwa. Punkty za prawa, cykle i misję pojawią się w rankingu dopiero po zakończeniu meczu.</p><div class="tutorial-example"><strong>+10</strong> za prawo <strong>+3</strong> za cykl <strong>+10</strong> za zwycięstwo <strong>+5</strong> za misję.</div>'
+  }
+];
+
+function renderFeedbackControls() {
+  const sound = state.soundEnabled;
+  const haptics = state.hapticsEnabled;
+  return '<div class="feedback-controls">' +
+    '<button class="mini-toggle ' + (sound ? "toggle-on" : "") + '" data-action="toggle-sound" aria-pressed="' + sound + '" title="Dźwięk">' + (sound ? "♫" : "♪̸") + '<span>DŹWIĘK</span></button>' +
+    '<button class="mini-toggle ' + (haptics ? "toggle-on" : "") + '" data-action="toggle-haptics" aria-pressed="' + haptics + '" title="Wibracje">' + (haptics ? "ϟ" : "ϟ̸") + '<span>HAPTYKA</span></button>' +
+    '</div>';
+}
+
+function renderTutorialStep() {
+  const tutorialDialog = document.querySelector("#tutorial-dialog");
+  if (!tutorialDialog) return;
+  const step = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, state.tutorialStep));
+  const content = TUTORIAL_STEPS[step];
+  tutorialDialog.querySelector("[data-tutorial-content]").innerHTML =
+    '<span class="eyebrow">' + content.kicker + '</span><h3>' + content.title + '</h3>' + content.body;
+  tutorialDialog.querySelector("[data-tutorial-step-label]").textContent =
+    String(step + 1).padStart(2, "0") + " / " + String(TUTORIAL_STEPS.length).padStart(2, "0");
+  tutorialDialog.querySelector("[data-tutorial-progress]").style.width =
+    ((step + 1) / TUTORIAL_STEPS.length * 100) + "%";
+  tutorialDialog.querySelector('[data-action="tutorial-prev"]').disabled = step === 0;
+  tutorialDialog.querySelector('[data-action="tutorial-next"]').textContent =
+    step === TUTORIAL_STEPS.length - 1 ? "Zaczynamy ϟ" : "Dalej ↗";
+}
+
+function openTutorial(firstRun = false) {
+  const tutorialDialog = document.querySelector("#tutorial-dialog");
+  if (!tutorialDialog) return;
+  state.tutorialStep = 0;
+  tutorialDialog.dataset.firstRun = String(firstRun);
+  renderTutorialStep();
+  if (!tutorialDialog.open) tutorialDialog.showModal();
+}
+
+function closeTutorial() {
+  const tutorialDialog = document.querySelector("#tutorial-dialog");
+  if (!tutorialDialog) return;
+  if (tutorialDialog.dataset.firstRun === "true") savePreference("synapse.tutorial.done", true);
+  tutorialDialog.close();
+}
+
+function bindTutorialEvents() {
+  const tutorialDialog = document.querySelector("#tutorial-dialog");
+  if (!tutorialDialog) return;
+  tutorialDialog.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    if (button.dataset.action === "tutorial-close") closeTutorial();
+    if (button.dataset.action === "tutorial-prev") {
+      state.tutorialStep = Math.max(0, state.tutorialStep - 1);
+      renderTutorialStep();
+    }
+    if (button.dataset.action === "tutorial-next") {
+      if (state.tutorialStep >= TUTORIAL_STEPS.length - 1) closeTutorial();
+      else { state.tutorialStep += 1; renderTutorialStep(); }
+    }
+  });
+  tutorialDialog.addEventListener("click", (event) => {
+    if (event.target === tutorialDialog) closeTutorial();
+  });
+}
+
+function playFeedback(kind = "success") {
+  if (state.soundEnabled) {
+    try {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (Context) {
+        const context = state.audioContext || new Context();
+        state.audioContext = context;
+        if (context.state === "suspended") context.resume();
+        const now = context.currentTime;
+        const notes = kind === "error" ? [180, 130] :
+          kind === "cycle" ? [330, 495, 660] :
+          kind === "win" ? [392, 523, 659, 784] : [440, 660];
+        notes.forEach((frequency, index) => {
+          const start = now + index * (kind === "win" ? 0.11 : 0.055);
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.type = "sine";
+          oscillator.frequency.setValueAtTime(frequency, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.09, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+          oscillator.connect(gain);
+          gain.connect(context.destination);
+          oscillator.start(start);
+          oscillator.stop(start + 0.17);
+        });
+      }
+    } catch { /* Audio never blocks gameplay. */ }
+  }
+  if (state.hapticsEnabled && typeof navigator.vibrate === "function") {
+    const pattern = kind === "error" ? [35, 40, 35] : kind === "cycle" ? [18, 30, 18] : kind === "win" ? [40, 40, 80] : 18;
+    try { navigator.vibrate(pattern); } catch { /* Haptics are optional. */ }
+  }
+}
+
 function bindRuleDialog() {
   ruleForm.elements.effect.addEventListener("change", updateRuleNodeFields);
   dialog.querySelectorAll('[data-action="close-rule"]').forEach((button) => {
@@ -1057,6 +1196,17 @@ async function handleRootAction(button) {
     await copyText(state.credentials.roomCode, "Kod pokoju skopiowany.");
   } else if (action === "copy-recovery") {
     await copyText(state.credentials.refreshToken, "Klucz odzyskiwania skopiowany. Przechowuj go w bezpiecznym miejscu.");
+  } else if (action === "help") {
+    openTutorial();
+  } else if (action === "toggle-sound") {
+    state.soundEnabled = !state.soundEnabled;
+    savePreference("synapse.sound", state.soundEnabled);
+    if (state.soundEnabled) playFeedback("success");
+    if (state.credentials) renderGame(); else root.querySelector(".feedback-controls").outerHTML = renderFeedbackControls();
+  } else if (action === "toggle-haptics") {
+    state.hapticsEnabled = !state.hapticsEnabled;
+    savePreference("synapse.haptics", state.hapticsEnabled);
+    if (state.credentials) renderGame(); else root.querySelector(".feedback-controls").outerHTML = renderFeedbackControls();
   } else if (action === "install-app") {
     if (!state.installPrompt) return;
     await state.installPrompt.prompt();
@@ -1142,6 +1292,7 @@ function bindNetworkStatus() {
 }
 
 bindRootEvents();
+bindTutorialEvents();
 bindRuleDialog();
 bindNetworkStatus();
 renderLobby();

@@ -44,6 +44,21 @@
       <div class="modal-actions"><button class="button button-quiet" type="button" data-action="close-rule">Anuluj</button><button class="button button-primary" type="submit">Dodaj prawo <span>↗</span></button></div>
     </form>
   </dialog>
+  <dialog id="tutorial-dialog" class="modal tutorial-modal" aria-labelledby="tutorial-title">
+    <section class="modal-card tutorial-card">
+      <div class="modal-head">
+        <div><span class="eyebrow">SYNAPSE FIELD GUIDE</span><h2 id="tutorial-title">Poznaj żywą sieć</h2></div>
+        <button class="icon-button" type="button" data-action="tutorial-close" aria-label="Zamknij samouczek">×</button>
+      </div>
+      <div class="tutorial-progress" aria-label="Postęp samouczka"><span data-tutorial-progress></span></div>
+      <div class="tutorial-content" data-tutorial-content></div>
+      <div class="tutorial-actions">
+        <button class="button button-quiet" type="button" data-action="tutorial-prev">Wstecz</button>
+        <span class="tutorial-step-label" data-tutorial-step-label>01 / 04</span>
+        <button class="button button-primary" type="button" data-action="tutorial-next">Dalej <span>↗</span></button>
+      </div>
+    </section>
+  </dialog>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
