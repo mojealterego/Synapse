@@ -1,0 +1,14 @@
+{
+  "name": "synapse-multiplayer-client",
+  "version": "0.3.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "typecheck:magicpath": "tsc -p ../magicpath/tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}
