@@ -954,13 +954,19 @@ async function leaveSession() {
   const otherPlayers = participants.filter((player) => player.id !== state.credentials.playerId);
   const sessionId = state.credentials.sessionId;
 
-  if (me?.role === "HOST" && otherPlayers.length > 0) {
-    toast("Host nie może opuścić pokoju, pozostawiając graczy bez zarządzającego. Najpierw przekaż hosta innemu uczestnikowi.", "warning");
+  if (me?.role === "HOST" && otherPlayers.length > 0 && state.snapshot.state.game_status === "ACTIVE") {
+    toast("Host nie może opuścić aktywnego pokoju bez następcy. Najpierw przekaż hosta innemu uczestnikowi.", "warning");
     return;
   }
 
   if (me?.role === "HOST") {
-    if (!confirm("Jesteś ostatnim graczem i hostem. Zamknąć pokój dla wszystkich i zakończyć sesję?")) return;
+    const hasOtherPlayers = otherPlayers.length > 0;
+    const needsClose = state.snapshot.state.game_status !== "CLOSED";
+    const confirmMessage = hasOtherPlayers
+      ? "Scenariusz jest zakończony. Zamknąć pokój dla wszystkich uczestników i opuścić sesję?"
+      : "Jesteś ostatnim graczem i hostem. Zamknąć pokój i zakończyć sesję?";
+    if (needsClose && !confirm(confirmMessage)) return;
+    if (!needsClose && !confirm("Opuścić zamknięty pokój i unieważnić token hosta?")) return;
     try {
       if (state.snapshot.state.game_status !== "CLOSED") {
         const closed = await api(`/v1/sessions/${encodeURIComponent(sessionId)}/commands`, {
