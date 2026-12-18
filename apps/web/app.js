@@ -233,6 +233,10 @@ function removeQueued(commandId) {
   writeQueue(readQueue().filter((item) => item.command_id !== commandId));
 }
 
+function clearLocalQueue() {
+  try { localStorage.removeItem(queueKey()); } catch { /* Queue storage may be unavailable. */ }
+}
+
 function lobbyMarkup(message = "") {
   return `
     <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -971,7 +975,7 @@ async function leaveSession() {
         applySnapshot(closed);
       }
       await api(`/v1/sessions/${encodeURIComponent(sessionId)}/logout`, { method: "POST" });
-      localStorage.removeItem(queueKey());
+      clearLocalQueue();
       closeSocket();
       state.credentials = null;
       state.snapshot = null;
@@ -991,7 +995,7 @@ async function leaveSession() {
   if (!confirm("Opuścić pokój? Twoje miejsce i prywatna misja zostaną usunięte." + warning)) return;
   try {
     await api(`/v1/sessions/${encodeURIComponent(sessionId)}/leave`, { method: "POST" });
-    localStorage.removeItem(queueKey());
+    clearLocalQueue();
     closeSocket();
     state.credentials = null;
     state.snapshot = null;

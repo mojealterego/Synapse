@@ -185,3 +185,28 @@ def test_sqlalchemy_repository_upgrades_legacy_tables_before_creating_indexes(tm
         assert "idx_players_refresh" in indexes
     finally:
         repository.close()
+
+
+def test_sqlalchemy_repository_leave_removes_player_and_private_projection(tmp_path):
+    from synapse_server.sqlalchemy_repository import SQLAlchemyRepository
+
+    database = tmp_path / "leave-sqlalchemy.sqlite3"
+    repository = SQLAlchemyRepository(f"sqlite:///{database}")
+    service = SynapseService(
+        repository,
+        jwt_secret="test-secret-which-is-long-enough-for-jwt",
+        jwt_ttl_seconds=3600,
+    )
+    try:
+        host = service.create_session("Host", "HARMONY")
+        guest = service.join_session(host["room_code"], "Guest")
+        result = service.leave_session(host["session_id"], guest["player_id"])
+        stored = repository.get_session_by_id(host["session_id"])
+
+        assert result["version"] == guest["version"] + 1
+        assert [player["id"] for player in stored["state"]["players"]] == [host["player_id"]]
+        assert guest["player_id"] not in stored["state"]["private_fragments"]
+        assert stored["state"]["selected_player"] == 0
+        assert "private_fragments" not in result["state"]
+    finally:
+        repository.close()

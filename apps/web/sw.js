@@ -1,4 +1,4 @@
-const CACHE = "synapse-web-shell-v2";
+const CACHE = "synapse-web-shell-v3";
 const ASSETS = [
   "./",
   "./index.html",

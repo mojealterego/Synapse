@@ -326,6 +326,8 @@ def test_leave_session_removes_player_private_data_and_adjusts_turn(service):
     assert result["version"] == guest["version"] + 1
     assert [player["id"] for player in result["state"]["players"]] == [host["player_id"]]
     assert "private_fragments" not in result["state"]
+    persisted = service.repository.get_session_by_id(host["session_id"])
+    assert guest["player_id"] not in persisted["state"]["private_fragments"]
     assert result["state"]["selected_player"] == 0
     assert result["state"]["events"][0]["title"] == "Gracz opuścił pokój"
     with pytest.raises(Unauthorized):
