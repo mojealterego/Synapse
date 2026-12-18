@@ -33,6 +33,10 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m pytest -ra
+      - name: Exercise local ASGI multiplayer flow
+        env:
+          PYTHONPATH: src
+        run: python scripts/smoke_server.py
       - name: Reject committed secrets and local databases
         shell: bash
         run: |
