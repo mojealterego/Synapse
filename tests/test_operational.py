@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import os
+import sqlite3
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts.backup_daemon import prune_old_backups
+from scripts.backup_postgres import create_backup
+from scripts.backup_sqlite import backup_database
+from scripts.migrate_sqlite_to_postgres import migrate_sqlite_to_database
+from scripts.preflight_production import validate
+from synapse_server.repository import SQLiteRepository
+from synapse_server.service import SynapseService
+
+
+def test_sqlite_online_backup_is_consistent_and_private(tmp_path):
+    live = tmp_path / "live.sqlite3"
+    backup = tmp_path / "backup.sqlite3"
+    repo = SQLiteRepository(str(live))
+    service = SynapseService(repo, jwt_secret="test-secret-which-is-long-enough-for-jwt", jwt_ttl_seconds=3600)
+    session = service.create_session("Host", "HARMONY")
+    service.join_session(session["room_code"], "Guest")
+
+    backup_database(live, backup)
+
+    with sqlite3.connect(backup) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 2
+    assert backup.stat().st_mode & 0o777 == 0o600
+
+
+def test_sqlite_backup_never_overwrites_existing_destination(tmp_path):
+    live = tmp_path / "live.sqlite3"
+    destination = tmp_path / "backup.sqlite3"
+    repo = SQLiteRepository(str(live))
+    repo.create_session("s1", "ROOM0001", {"players": []}, {"id": "p1", "display_name": "Host"}, "hash", 1)
+    destination.write_bytes(b"existing backup")
+    with pytest.raises(FileExistsError):
+        backup_database(live, destination)
+    assert destination.read_bytes() == b"existing backup"
+
+
+def test_backup_retention_removes_only_expired_synapse_named_files(tmp_path):
+    old_file = tmp_path / "synapse-20260101.sqlite3"
+    keep_file = tmp_path / "other.sqlite3"
+    old_file.write_bytes(b"old")
+    keep_file.write_bytes(b"keep")
+    os.utime(old_file, (1, 1))
+    removed = prune_old_backups(tmp_path, 14)
+    assert removed == 1
+    assert not old_file.exists()
+    assert keep_file.exists()
+
+
+def test_postgres_backup_is_verified_atomic_and_keeps_password_out_of_args(tmp_path, monkeypatch):
+    commands = []
+
+    def fake_run(args, *, env, check, timeout, capture_output):
+        commands.append((list(args), env["PGPASSWORD"]))
+        if args[0] == "pg_dump":
+            output = Path(args[args.index("--file") + 1])
+            output.write_bytes(b"PGDMP" + b"test archive content")
+        else:
+            assert args[0] == "pg_restore" and "--list" in args
+        return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = create_backup(
+        tmp_path, host="postgres", port=5432, database="synapse",
+        user="synapse", password="do-not-log-this-secret",
+    )
+    assert result.is_file()
+    assert result.read_bytes().startswith(b"PGDMP")
+    assert result.stat().st_mode & 0o777 == 0o600
+    assert all("do-not-log-this-secret" not in " ".join(args) for args, _ in commands)
+    assert all(password == "do-not-log-this-secret" for _, password in commands)
+    assert len(commands) == 2
+
+
+def test_sqlite_to_sqlalchemy_migration_imports_all_rows_transactionally(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    target = tmp_path / "target.sqlite3"
+    repo = SQLiteRepository(str(source))
+    service = SynapseService(repo, jwt_secret="test-secret-which-is-long-enough-for-jwt", jwt_ttl_seconds=3600)
+    host = service.create_session("Host", "HARMONY")
+    guest = service.join_session(host["room_code"], "Guest")
+    service.command(
+        session_id=host["session_id"],
+        player={"id": host["player_id"], "display_name": "Host", "role": "HOST"},
+        command_id="migration-command-0001",
+        expected_version=guest["version"],
+        command_type="ADD_NODE",
+        payload={},
+    )
+
+    counts = migrate_sqlite_to_database(source, f"sqlite:///{target}")
+
+    assert counts == {"sessions": 1, "players": 2, "idempotency": 1}
+    with sqlite3.connect(target) as db:
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM players").fetchone()[0] == 2
+        assert db.execute("SELECT COUNT(*) FROM idempotency").fetchone()[0] == 1
+    with sqlite3.connect(source) as db:
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_production_preflight_rejects_missing_secrets_without_exposing_values(tmp_path):
+    errors = validate({}, root=tmp_path)
+    assert any("JWT_SECRET" in error for error in errors)
+    assert any("POSTGRES_PASSWORD" in error for error in errors)
+    assert any("REDIS_PASSWORD" in error for error in errors)
+
+
+def test_production_preflight_accepts_valid_configuration_tree(tmp_path):
+    import shutil
+
+    root = Path(__file__).resolve().parents[1]
+    for path in ("docker-compose.production.yml", "Dockerfile", ".dockerignore", "deploy/Caddyfile"):
+        destination = tmp_path / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / path, destination)
+    env = {
+        "APP_ENV": "production",
+        "JWT_SECRET": "j" * 64,
+        "POSTGRES_PASSWORD": "p" * 48,
+        "REDIS_PASSWORD": "r" * 48,
+        "DOMAIN": "api.synapse-test.invalid",
+        "CORS_ORIGINS": "https://app.synapse-test.invalid",
+    }
+    assert validate(env, root=tmp_path) == []

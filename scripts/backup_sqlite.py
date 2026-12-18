@@ -16,8 +16,6 @@ def backup_database(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     if source_resolved == destination.resolve():
         raise ValueError("Backup destination must differ from the live database")
-    if destination.exists():
-        raise FileExistsError(f"Backup destination already exists: {destination.name}")
     fd, temporary_name = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
     os.close(fd)
     temporary = Path(temporary_name)
@@ -33,7 +31,9 @@ def backup_database(source: Path, destination: Path) -> None:
                     raise RuntimeError("Backup is missing required SYNAPSE tables")
         with temporary.open("rb") as completed:
             os.fsync(completed.fileno())
-        os.replace(temporary, destination)
+        # Hard-link publication is atomic and never overwrites an existing backup.
+        os.link(temporary, destination)
+        temporary.unlink()
         os.chmod(destination, 0o600)
         directory_fd = os.open(destination.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
