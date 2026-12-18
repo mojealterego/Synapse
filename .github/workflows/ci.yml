@@ -68,3 +68,4 @@ jobs:
           node --check --input-type=module < apps/web/app.js
           node --check apps/web/sw.js
           node --test apps/web/tests/*.test.mjs
+          node --test apps/android/tests/*.test.mjs

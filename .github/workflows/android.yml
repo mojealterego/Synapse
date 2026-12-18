@@ -44,6 +44,9 @@ jobs:
           npm install --global npm@12
           npm install --no-audit --no-fund
         working-directory: apps/android
+      - name: Run Android native tooling tests
+        run: npm test
+        working-directory: apps/android
       - name: Configure optional public API origin
         env:
           SYNAPSE_API_BASE: ${{ inputs.api_base }}

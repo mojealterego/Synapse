@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hardenManifestFile } from "./harden-manifest.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const androidProject = resolve(projectRoot, "android");
@@ -23,7 +24,7 @@ function run(args) {
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`Capacitor command failed: cap ${args.join(" ")} (exit ${result.status ?? "unknown"})`);
+    throw new Error(\`Capacitor command failed: cap \${args.join(" ")} (exit \${result.status ?? "unknown"})\`);
   }
 }
 
@@ -47,33 +48,11 @@ try {
 
   await mkdir(nativeTarget, { recursive: true });
   await cp(nativeTemplate, nativeTarget, { recursive: true, force: true });
+  await hardenManifestFile(manifestPath);
 
-  // Disable Android auto-backup for the Keystore-encrypted session blob and deny cleartext traffic.
-  let manifest = await readFile(manifestPath, "utf8");
-  let applicationFound = false;
-  manifest = manifest.replace(/<application\\b([^>]*)>/s, (_match, rawAttributes) => {
-    applicationFound = true;
-    let attributes = rawAttributes;
-    if (/\\bandroid:allowBackup\\s*=/.test(attributes)) {
-      attributes = attributes.replace(/\\bandroid:allowBackup\\s*=\\s*"[^"]*"/, 'android:allowBackup="false"');
-    } else {
-      attributes += ' android:allowBackup="false"';
-    }
-    if (/\\bandroid:usesCleartextTraffic\\s*=/.test(attributes)) {
-      attributes = attributes.replace(/\\bandroid:usesCleartextTraffic\\s*=\\s*"[^"]*"/, 'android:usesCleartextTraffic="false"');
-    } else {
-      attributes += ' android:usesCleartextTraffic="false"';
-    }
-    return `<application${attributes}>`;
-  });
-  if (!applicationFound) throw new Error("Generated AndroidManifest.xml has no application element.");
-  await writeFile(manifestPath, manifest, "utf8");
-
-  // Copy only the Capacitor Core ESM runtime for the native WebView build.
-  // The generated vendor directory is removed from the tracked web source after sync.
+  // The Android build receives the pinned Capacitor ESM runtime as a local-only vendor asset.
   await mkdir(dirname(webVendor), { recursive: true });
   await cp(capacitorCore, webVendor, { recursive: true, force: true });
-
   run(["sync", "android"]);
 } finally {
   await rm(webVendor, { recursive: true, force: true });
