@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFile } from "node:fs";
+import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,10 +36,10 @@ try {
     run(["sync", "android"]);
   }
 } finally {
-  // Restore the tracked web default after Capacitor has copied the build-time value into the Android asset bundle.
-  writeFile(
+  // Restore the tracked blank web config after Capacitor copied the build-time origin into Android assets.
+  await writeFile(
     webConfig,
-    '/* No default API host. The game lobby asks for the production HTTPS origin. */\\nwindow.SYNAPSE_API_BASE = "";\\n',
-    "utf8",
+    '/* No default API host. The game lobby asks for the production HTTPS origin. */\nwindow.SYNAPSE_API_BASE = "";\n',
+    { encoding: "utf8" },
   );
 }
