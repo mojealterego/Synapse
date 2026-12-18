@@ -24,7 +24,7 @@ function run(args) {
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    throw new Error(\`Capacitor command failed: cap \${args.join(" ")} (exit \${result.status ?? "unknown"})\`);
+    throw new Error(`Capacitor command failed: cap ${args.join(" ")} (exit ${result.status ?? "unknown"})`);
   }
 }
 
