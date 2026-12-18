@@ -33,3 +33,7 @@ Harmonogram, retencja, szyfrowanie i właściciel kopii są jawne. Test restore 
 3. Przywróć usługę lub wykonaj rollback do zweryfikowanego artefaktu.
 4. Zweryfikuj prywatność sesji i integralność transakcji.
 5. Opublikuj postmortem z przyczyną źródłową i testem regresyjnym.
+
+## Odtwarzanie PostgreSQL
+
+`python scripts/restore_postgres.py /var/backups/synapse/synapse-pg-YYYYMMDDTHHMMSS.ffffffZ.dump --confirm` odtwarza archiwum wyłącznie do pustej bazy. Przed uruchomieniem ustaw `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` i `PGPASSWORD` przez secret manager lub chronione środowisko. Narzędzie odmawia pracy na bazie z istniejącymi tabelami, sprawdza listę archiwum przez `pg_restore --list`, odtwarza w jednej transakcji i weryfikuje liczbę wierszy w `sessions`, `players` oraz `idempotency`. Próbny restore do izolowanej bazy i pomiar RPO/RTO pozostają obowiązkowym ćwiczeniem przed produkcją.
