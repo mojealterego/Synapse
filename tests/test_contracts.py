@@ -19,10 +19,18 @@ class ContractValidationTests(unittest.TestCase):
         schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
         self.assertIs(schema["additionalProperties"], False)
 
-    def test_command_contract_has_idempotency_and_version_guards(self) -> None:
+    def test_command_contract_matches_api_idempotency_and_version_guards(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
-        self.assertIn("command_id", schema["required"])
-        self.assertIn("expected_version", schema["required"])
+        self.assertEqual(schema["properties"]["command_id"]["minLength"], 8)
+        self.assertEqual(schema["properties"]["command_id"]["maxLength"], 80)
+        self.assertEqual(schema["properties"]["expected_version"]["minimum"], 1)
+
+    def test_add_rule_contract_supports_optional_node_routing(self) -> None:
+        schema = MODULE.load_json(ROOT / "contracts" / "command-envelope.schema.json")
+        properties = schema["$defs"]["add_rule"]["properties"]
+        self.assertEqual(properties["source_node_id"]["minimum"], 1)
+        self.assertEqual(properties["target_node_id"]["maximum"], 8)
+        self.assertNotIn("source_node_id", schema["$defs"]["add_rule"]["required"])
 
     def test_event_contract_has_monotonic_state_version(self) -> None:
         schema = MODULE.load_json(ROOT / "contracts" / "server-event.schema.json")

@@ -4,15 +4,307 @@
   "title": "SYNAPSE command envelope",
   "type": "object",
   "additionalProperties": false,
-  "required": ["protocol_version", "command_id", "expected_version", "type", "payload"],
+  "required": [
+    "command_id",
+    "expected_version",
+    "type",
+    "payload"
+  ],
   "properties": {
-    "protocol_version": { "type": "integer", "minimum": 1 },
-    "command_id": { "type": "string", "format": "uuid", "minLength": 36, "maxLength": 36 },
-    "expected_version": { "type": "integer", "minimum": 0 },
+    "command_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]+$",
+      "minLength": 8,
+      "maxLength": 80
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 1
+    },
     "type": {
       "type": "string",
-      "enum": ["ADD_RULE", "TOGGLE_RULE", "DELETE_RULE", "ADD_NODE", "RUN_CYCLE", "RESET_SCENARIO", "TRANSFER_HOST", "CLOSE_SESSION"]
+      "enum": [
+        "ADD_RULE",
+        "TOGGLE_RULE",
+        "DELETE_RULE",
+        "ADD_NODE",
+        "RUN_CYCLE",
+        "RESET_SCENARIO",
+        "TRANSFER_HOST",
+        "CLOSE_SESSION"
+      ]
     },
-    "payload": { "type": "object" }
-  }
+    "payload": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "add_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "trigger",
+        "effect"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "ALWAYS",
+            "ENERGY_ABOVE",
+            "ENERGY_BELOW",
+            "NODE_CHANGED"
+          ]
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "BOOST_TARGET",
+            "TRANSFER_NEXT",
+            "DRAIN_SOURCE",
+            "INVERT_SOURCE",
+            "RESTORE_MEMORY",
+            "SPREAD"
+          ]
+        },
+        "threshold": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "magnitude": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "cooldown": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "source_node_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "target_node_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    },
+    "rule_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "empty_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    },
+    "transfer_host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "player_id"
+      ],
+      "properties": {
+        "player_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "reset_scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "properties": {
+        "scenario_id": {
+          "type": "string",
+          "enum": [
+            "HARMONY",
+            "SURGE",
+            "SURVIVAL"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ADD_RULE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/add_rule"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TOGGLE_RULE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/rule_reference"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "DELETE_RULE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/rule_reference"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ADD_NODE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/empty_payload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "RUN_CYCLE"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/empty_payload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "RESET_SCENARIO"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/reset_scenario"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TRANSFER_HOST"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/transfer_host"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "CLOSE_SESSION"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/empty_payload"
+          }
+        }
+      }
+    }
+  ]
 }
