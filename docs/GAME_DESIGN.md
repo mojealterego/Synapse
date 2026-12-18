@@ -11,13 +11,13 @@ Wieloosobowa gra strategiczno-symulacyjna. Grupa graczy otrzymuje wspólny, nies
 - Serwer autorytatywnie wyznacza kolejność, efekty, konflikty i wynik scenariusza.
 
 ## Prawa
-Każde prawo ma nazwę, trigger, effect, threshold, magnitude, priority, cooldown, autora, stan aktywności i ostatni cykl wykonania.
+Każde prawo ma nazwę, trigger, effect, threshold, magnitude, priority, cooldown, autora, stan aktywności i ostatni cykl wykonania. Może jawnie wskazywać węzeł źródłowy i docelowy; pominięte pola pozostawiają wybór automatycznemu mapowaniu silnika.
 
 **Triggery:** ALWAYS, ENERGY_ABOVE, ENERGY_BELOW, NODE_CHANGED.
 
 **Efekty:** BOOST_TARGET, TRANSFER_NEXT, DRAIN_SOURCE, INVERT_SOURCE, RESTORE_MEMORY, SPREAD.
 
-Reguły spełniające ten sam klucz konfliktu są porządkowane według priorytetu malejąco, a następnie ID rosnąco; wygrywa pierwsza. Kolejność wykonywania zwycięskich reguł również jest deterministyczna. Cooldown i limity są egzekwowane po stronie backendu.
+Konflikt powstaje dla praw o tym samym triggerze, progu i tej samej parze węzłów źródłowego/docelowego. Reguły skierowane do różnych części sieci mogą wykonać się w jednym cyklu. W obrębie konfliktu wygrywa najwyższy priorytet, a remis rozstrzyga niższe ID. Kolejność wykonywania zwycięskich reguł również jest deterministyczna. Cooldown i limity są egzekwowane po stronie backendu.
 
 ## Sześciu operatorów
 - CAUSE — BOOST_TARGET, DRAIN_SOURCE.
@@ -56,7 +56,7 @@ Aktualny silnik egzekwuje limit 24 praw i 8 węzłów oraz nazwy praw o długoś
 ## Projekt UX
 - Sieć energetyczna jest centralnym elementem ekranu rozgrywki.
 - Każdy węzeł pokazuje nazwę, energię, zmianę względem poprzedniego cyklu i relacje.
-- Kreator praw wyjaśnia trigger, efekt, próg, siłę, priorytet i cooldown.
+- Kreator praw wyjaśnia trigger, efekt, próg, siłę, priorytet, cooldown oraz opcjonalne węzły źródłowy i docelowy.
 - Konflikt praw pokazuje dlaczego konkretna reguła wygrała.
 - Prywatny operator i misja mają osobny ekran / warstwę, z ochroną przed przypadkowym pokazaniem na ekranie wspólnym.
 - Użytkownik widzi, czy jego komenda została zatwierdzona, jest w kolejce, ma konflikt czy błąd.

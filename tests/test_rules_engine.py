@@ -157,3 +157,65 @@ def test_event_history_and_detail_are_bounded():
         add_event(state, "SYSTEM", f"Event {index}", "x" * 600)
     assert len(state["events"]) == 50
     assert len(state["events"][0]["detail"]) == 500
+
+
+def test_rule_payload_accepts_explicit_node_targets_and_rejects_invalid_ids():
+    configured = validate_rule_payload(
+        {
+            "name": "Directed transfer",
+            "trigger": "ALWAYS",
+            "effect": "TRANSFER_NEXT",
+            "source_node_id": 1,
+            "target_node_id": 5,
+        },
+        host(),
+        1,
+    )
+    assert configured["source_node_id"] == 1
+    assert configured["target_node_id"] == 5
+
+    for source, target in ((True, 2), (0, 2), (9, 2), (1, 99), (1, 1)):
+        with pytest.raises(ValidationFailure):
+            validate_rule_payload(
+                {
+                    "name": "Invalid transfer",
+                    "trigger": "ALWAYS",
+                    "effect": "TRANSFER_NEXT",
+                    "source_node_id": source,
+                    "target_node_id": target,
+                },
+                host(),
+                1,
+            )
+
+
+def test_explicit_node_targets_override_automatic_mapping():
+    state = create_initial_state("HARMONY", host())
+    before = {node["id"]: node["energy"] for node in state["nodes"]}
+    state["rules"] = [
+        rule(1, effect="TRANSFER_NEXT", magnitude=7, source_node_id=1, target_node_id=5)
+    ]
+
+    updated, metadata = run_cycle(state)
+
+    after = {node["id"]: node["energy"] for node in updated["nodes"]}
+    assert metadata["fired"] == 1
+    assert after[1] == before[1] - 7
+    assert after[5] == before[5] + 7
+
+
+def test_rules_targeting_different_nodes_do_not_suppress_each_other():
+    state = create_initial_state("HARMONY", host())
+    before = {node["id"]: node["energy"] for node in state["nodes"]}
+    state["rules"] = [
+        rule(1, effect="BOOST_TARGET", magnitude=5, target_node_id=1),
+        rule(2, effect="BOOST_TARGET", magnitude=8, target_node_id=5),
+    ]
+
+    updated, metadata = run_cycle(state)
+
+    after = {node["id"]: node["energy"] for node in updated["nodes"]}
+    assert metadata["fired"] == 2
+    assert metadata["suppressed"] == 0
+    assert after[1] == before[1] + 5
+    assert after[5] == before[5] + 8

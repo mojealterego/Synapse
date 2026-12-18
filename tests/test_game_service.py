@@ -183,3 +183,56 @@ def test_finished_scenario_rejects_mutations_until_host_starts_rematch(service):
     assert duplicate is False
     assert reset["state"]["game_status"] == "ACTIVE"
     assert reset["state"]["scenario_id"] == "SURGE"
+
+
+def test_rule_service_rejects_nonexistent_target_nodes(service):
+    host = service.create_session("Host", "HARMONY")
+    stored = service.repository.get_session_by_id(host["session_id"])
+    stored["state"]["private_fragments"][host["player_id"]]["operator"] = "FLOW"
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(stored["state"]), host["session_id"]),
+        )
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    with pytest.raises(ValidationFailure):
+        service.command(
+            session_id=host["session_id"],
+            player=player,
+            command_id="target-node-missing-01",
+            expected_version=1,
+            command_type="ADD_RULE",
+            payload={
+                "name": "Bad target",
+                "trigger": "ALWAYS",
+                "effect": "TRANSFER_NEXT",
+                "source_node_id": 1,
+                "target_node_id": 8,
+            },
+        )
+
+def test_rule_service_rejects_same_transfer_source_and_target(service):
+    host = service.create_session("Host", "HARMONY")
+    stored = service.repository.get_session_by_id(host["session_id"])
+    stored["state"]["private_fragments"][host["player_id"]]["operator"] = "FLOW"
+    with service.repository.transaction() as db:
+        db.execute(
+            "UPDATE sessions SET state_json=? WHERE id=?",
+            (service.repository.encode_state(stored["state"]), host["session_id"]),
+        )
+    player = {"id": host["player_id"], "display_name": "Host", "role": "HOST"}
+    with pytest.raises(ValidationFailure):
+        service.command(
+            session_id=host["session_id"],
+            player=player,
+            command_id="target-node-same-0001",
+            expected_version=1,
+            command_type="ADD_RULE",
+            payload={
+                "name": "No-op transfer",
+                "trigger": "ALWAYS",
+                "effect": "TRANSFER_NEXT",
+                "source_node_id": 1,
+                "target_node_id": 1,
+            },
+        )
