@@ -1075,6 +1075,7 @@ async function leaveSession() {
         applySnapshot(closed);
       }
       await api(`/v1/sessions/${encodeURIComponent(sessionId)}/logout`, { method: "POST" });
+      await clearNativeSession();
       clearLocalQueue();
       closeSocket();
       state.credentials = null;
@@ -1095,6 +1096,7 @@ async function leaveSession() {
   if (!confirm("Opuścić pokój? Twoje miejsce i prywatna misja zostaną usunięte." + warning)) return;
   try {
     await api(`/v1/sessions/${encodeURIComponent(sessionId)}/leave`, { method: "POST" });
+    await clearNativeSession();
     clearLocalQueue();
     closeSocket();
     state.credentials = null;
