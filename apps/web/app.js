@@ -280,7 +280,7 @@ function lobbyMarkup(message = "") {
           <button class="button button-primary button-wide" type="submit">Odzyskaj dostęp <span>↗</span></button>
         </form>
         <div class="entry-links"><button class="text-button" data-action="show-recovery">Odzyskaj poprzednią sesję</button><button class="text-button hidden" data-action="back-to-join">Wróć do dołączania</button></div>
-        <div class="lobby-tools"><button class="text-button" data-action="help">Jak grać? Otwórz samouczek ↗</button>' + renderFeedbackControls() + '</div>
+        <div class="lobby-tools"><button class="text-button" data-action="help">Jak grać? Otwórz samouczek ↗</button>${renderFeedbackControls()}</div>
         <div class="api-setting">
           <label class="field-label" for="api-base">Adres API</label>
           <div class="api-input-wrap"><input id="api-base" value="${escapeHtml(state.apiBase)}" spellcheck="false"><button class="text-button" data-action="save-api">Zapisz</button></div>
@@ -557,7 +557,7 @@ function renderGame() {
           <section class="panel system-panel">
             <div class="system-line"><span>WERSJA STANU</span><b>v${state.snapshot.version}</b></div>
             <div class="system-line"><span>KOLEJKA OFFLINE</span><b>${pending} KOMEND</b></div>
-            <div class="system-settings">' + renderFeedbackControls() + '</div>
+            <div class="system-settings">${renderFeedbackControls()}</div>
             <div class="system-line"><span>AKTUALNA TURA</span><b>${escapeHtml(currentTurn?.display_name || "—")}</b></div>
             ${pending ? '<button class="text-button sync-button" data-action="flush-queue">Synchronizuj kolejkę ↗</button>' : ""}
           </section>
